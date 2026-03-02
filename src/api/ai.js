@@ -1,4 +1,5 @@
 import request from './config'
+import tokenManager from '@/utils/token-manager'
 
 // AI API模块
 export const aiAPI = {
@@ -6,7 +7,7 @@ export const aiAPI = {
   generateSummary: async (textContent, maxLength = 100) => {
     try {
       console.log('开始调用AI摘要接口，内容长度:', textContent.length)
-      
+
       // 使用配置好的axios实例，而不是原生fetch
       const response = await request({
         url: '/ai/generate-summary-deepseek',
@@ -16,9 +17,9 @@ export const aiAPI = {
           maxLength
         }
       })
-      
+
       console.log('AI摘要接口响应数据:', response)
-      
+
       // 检查响应格式
       if (response && response.summary) {
         return { summary: response.summary }
@@ -52,7 +53,15 @@ export const aiAPI = {
   // Java指导异步对话
   javaGuiderAsync: async (message, conversationId) => {
     try {
-      const response = await fetch(`/api/ai/java_guider/chat/async?message=${encodeURIComponent(message)}&conversationId=${conversationId}`)
+      const token = tokenManager.getToken()
+      const headers = {}
+      if (token) headers['Authorization'] = `Bearer ${token}`
+
+      const response = await fetch(`/api/ai/java_guider/chat/async?message=${encodeURIComponent(message)}&conversationId=${conversationId}`, {
+        method: 'GET',
+        headers: headers,
+        credentials: 'include'
+      })
       if (!response.ok) {
         throw new Error('API调用失败')
       }
@@ -69,14 +78,19 @@ export const aiAPI = {
       // 使用统一的API基础URL配置
       const baseURL = request.defaults.baseURL
       const url = `${baseURL}/ai/java_guider/chat/sse/emitter?message=${encodeURIComponent(message)}&conversationId=${conversationId}`
-      
+
+      const token = tokenManager.getToken()
+      const headers = {
+        'Content-Type': 'application/json'
+      }
+      if (token) headers['Authorization'] = `Bearer ${token}`
+
       const response = await fetch(url, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers: headers,
+        credentials: 'include'
       })
-      
+
       if (!response.ok) {
         throw new Error(`API调用失败: ${response.status}`)
       }
@@ -93,14 +107,19 @@ export const aiAPI = {
       // 使用统一的API基础URL配置
       const baseURL = request.defaults.baseURL
       const url = `${baseURL}/ai/manus/chat?message=${encodeURIComponent(message)}`
-      
+
+      const token = tokenManager.getToken()
+      const headers = {
+        'Content-Type': 'application/json'
+      }
+      if (token) headers['Authorization'] = `Bearer ${token}`
+
       const response = await fetch(url, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers: headers,
+        credentials: 'include'
       })
-      
+
       if (!response.ok) {
         throw new Error(`API调用失败: ${response.status}`)
       }
@@ -108,6 +127,39 @@ export const aiAPI = {
     } catch (error) {
       console.error('Manus对话失败:', error)
       throw error
+    }
+  },
+
+  // RAG知识库文档上传
+  uploadRagDocument: async (file) => {
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+
+      const token = tokenManager.getToken()
+      const headers = {}
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`
+      }
+
+      // 使用原生的 fetch 来避免 Axios 全局拦截器导致的 Content-Type 被覆写问题
+      const baseURL = request.defaults.baseURL || '/api'
+      const response = await fetch(`${baseURL}/ai/rag/upload`, {
+        method: 'POST',
+        body: formData,
+        headers: headers,
+        credentials: 'include' // 确保携带跨域 cookie 和 session
+      })
+
+      if (!response.ok) {
+        const errorText = await response.text()
+        throw new Error(`HTTP ${response.status}: ${errorText}`)
+      }
+
+      return await response.text()
+    } catch (error) {
+      console.error('RAG知识库文档上传失败:', error)
+      throw new Error(error.message)
     }
   }
 }

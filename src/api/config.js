@@ -22,9 +22,9 @@ const getApiBaseUrl = () => {
     return envApiUrl
   }
 
-  // 开发环境默认
+  // 开发环境默认：使用相对路径，让vite代理处理，避免CORS
   if (import.meta.env.DEV) {
-    return 'http://localhost:8090/api'
+    return '/api'
   }
 
   // Preview模式：使用相对路径，让vite代理处理

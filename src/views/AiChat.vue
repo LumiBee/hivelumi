@@ -47,7 +47,54 @@
                   <i :class="getCurrentAssistant().icon" class="welcome-icon"></i>
                   <h3>欢迎使用{{ getCurrentAssistant().name }}</h3>
                   <p>{{ getCurrentAssistant().description }}，开始对话吧！</p>
-                  <div class="quick-actions">
+                  
+                  <!-- RAG 知识库特有的文档上传区域 -->
+                  <div v-if="getCurrentAssistant().type === 'rag'" class="rag-upload-container my-4">
+                    <div v-if="uploadedFileName || useGlobalKnowledgeBase" class="alert d-flex align-items-center justify-content-center" :class="useGlobalKnowledgeBase ? 'alert-info' : 'alert-success'" role="alert">
+                      <i class="fas me-2" :class="useGlobalKnowledgeBase ? 'fa-globe' : 'fa-check-circle'"></i>
+                      <span v-if="useGlobalKnowledgeBase">
+                        已进入<strong>全库检索模式</strong> (将检索所有已上传文档)
+                      </span>
+                      <span v-else>
+                        已准备好围绕文档 <strong>【{{ uploadedFileName }}】</strong> 展开问答
+                      </span>
+                      <button @click="resetRagDocument" class="btn btn-sm ms-3" :class="useGlobalKnowledgeBase ? 'btn-outline-secondary' : 'btn-outline-danger'">
+                        <i class="fas me-1" :class="useGlobalKnowledgeBase ? 'fa-upload' : 'fa-times'"></i>{{ useGlobalKnowledgeBase ? '上传新文档' : '重新上传' }}
+                      </button>
+                    </div>
+                    <div v-else class="upload-box p-4 border rounded dashed-border text-center bg-light">
+                      <i class="fas fa-cloud-upload-alt fa-3x text-primary mb-3"></i>
+                      <h5>上传 PDF 文档构建知识库</h5>
+                      <p class="text-muted small mb-3">支持 .pdf 格式文件。上传后即可向 AI 询问文档内容。</p>
+                      
+                      <div class="d-flex justify-content-center align-items-center gap-3">
+                        <input 
+                          type="file" 
+                          ref="ragFileInput" 
+                          class="d-none" 
+                          accept=".pdf" 
+                          @change="handleRagFileUpload"
+                        >
+                        <button 
+                          class="btn btn-primary" 
+                          @click="$refs.ragFileInput.click()"
+                          :disabled="isUploading"
+                        >
+                          <div v-if="isUploading" class="spinner-inline me-2"></div>
+                          <i v-else class="fas fa-file-pdf me-2"></i>
+                          {{ isUploading ? '正在处理向量化...' : '选择并上传文档' }}
+                        </button>
+                        
+                        <span class="text-muted small">或</span>
+                        
+                        <button class="btn btn-outline-secondary" @click="useGlobalKnowledgeBase = true">
+                          <i class="fas fa-search me-1"></i>直接全库检索
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="quick-actions" v-if="!isUploading && (getCurrentAssistant().type !== 'rag' || uploadedFileName || useGlobalKnowledgeBase)">
                     <button 
                       v-for="action in quickActions" 
                       :key="action.text"
@@ -144,9 +191,13 @@ import { useAuthStore } from '@/store/auth'
 import { useRouter } from 'vue-router'
 import { aiAPI } from '@/api'
 import { marked } from 'marked'
+import tokenManager from '@/utils/token-manager'
 
 // 获取API基础URL
 const getApiBaseUrl = () => {
+  if (import.meta.env.DEV) {
+    return '/api'
+  }
   return import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'https://api.hivelumi.com/api'
 }
 
@@ -214,8 +265,23 @@ const aiAssistants = ref([
     status: 'online',
     endpoint: '/ai/java_guider/chat/sse/emitter',
     type: 'java'
+  },
+  {
+    id: 'knowledge-base',
+    name: '知识库助手',
+    description: '基于您上传的专属文档展开RAG智能问答',
+    icon: 'fas fa-book-open',
+    status: 'online',
+    endpoint: '/ai/rag/chat/stream',
+    type: 'rag'
   }
 ])
+
+// RAG上传状态
+const isUploading = ref(false)
+const uploadedFileName = ref(null)
+const useGlobalKnowledgeBase = ref(false)
+const ragFileInput = ref(null)
 
 // 快速操作 - 根据选择的助手类型动态显示
 const quickActions = computed(() => {
@@ -228,6 +294,13 @@ const quickActions = computed(() => {
       { text: '代码优化建议', icon: 'fas fa-tools' },
       { text: '面向对象概念', icon: 'fas fa-cube' },
       { text: '异常处理', icon: 'fas fa-exclamation-triangle' }
+    ]
+  } else if (currentAssistant.type === 'rag') {
+    return [
+      { text: '总结这篇文档', icon: 'fas fa-file-alt' },
+      { text: '文档的核心观点是什么？', icon: 'fas fa-bullseye' },
+      { text: '列出其中的关键数据', icon: 'fas fa-chart-line' },
+      { text: '详细解释第一部分', icon: 'fas fa-search-plus' }
     ]
   } else {
     return [
@@ -271,6 +344,49 @@ const clearChat = () => {
     messages.value = []
     inputMessage.value = ''
   }
+}
+
+const handleRagFileUpload = async (event) => {
+  const file = event.target.files[0]
+  if (!file) return
+  
+  if (file.type !== 'application/pdf') {
+    alert('目前仅支持 PDF 格式文档')
+    return
+  }
+
+  try {
+    isUploading.value = true
+    const response = await aiAPI.uploadRagDocument(file)
+    uploadedFileName.value = file.name
+    
+    // 发送一条系统消息提示上传成功
+    messages.value.push({
+      role: 'assistant',
+      content: `我已经成功读取了文档 **【${file.name}】** 的内容。\n\n你可以开始向我提问关于这份文档的任何细节了！`,
+      timestamp: new Date()
+    })
+    
+  } catch (error) {
+    console.error('文档上传失败:', error)
+    if (error.status === 401 || (error.response && error.response.status === 401)) {
+      alert('请先登录后再使用知识库功能。')
+    } else {
+      alert('文档提取失败: ' + (error.message || '未知错误'))
+    }
+  } finally {
+    isUploading.value = false
+    // 清空 input value 以便重复上传同名文件
+    if (ragFileInput.value) {
+      ragFileInput.value.value = ''
+    }
+  }
+}
+
+const resetRagDocument = () => {
+  uploadedFileName.value = null
+  useGlobalKnowledgeBase.value = false
+  messages.value = []
 }
 
 const sendQuickMessage = (text) => {
@@ -350,9 +466,105 @@ const callAiAPI = async (assistant, message) => {
       await callJavaGuiderAPI(message, conversationId)
     } else if (assistant.type === 'general') {
       await callManusAPI(message)
+    } else if (assistant.type === 'rag') {
+      await callRagAPI(message)
     }
   } catch (error) {
     throw error
+  }
+}
+
+const callRagAPI = async (message) => {
+  try {
+    // 构建 RAG 参数
+    let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}`
+    if (uploadedFileName.value) {
+      url += `&fileName=${encodeURIComponent(uploadedFileName.value)}`
+    }
+    
+    const token = tokenManager.getToken()
+    const headers = {
+      'Accept': 'text/event-stream',
+      'Cache-Control': 'no-cache'
+    }
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: headers,
+      credentials: 'include'
+    })
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
+    }
+
+    // 移除思考中的消息
+    messages.value.pop()
+
+    // 添加AI响应消息
+    const aiMessage = {
+      role: 'assistant',
+      content: '',
+      timestamp: new Date(),
+      isTyping: true
+    }
+    messages.value.push(aiMessage)
+
+    // 处理SSE流
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let accumulatedData = ''
+    
+    while (true) {
+      const { done, value } = await reader.read()
+      
+      if (done) break
+      
+      // 解码数据块
+      const chunk = decoder.decode(value, { stream: true })
+      accumulatedData += chunk
+      
+      // 按行分割数据
+      const lines = accumulatedData.split('\n')
+      accumulatedData = lines.pop() || '' // 保留最后一个不完整的行
+      
+      for (const line of lines) {
+        if (line.startsWith('data:')) {
+          const data = line.slice(5).trim()
+          if (data && data !== '[DONE]') {
+            // 直接追加流式返回的文本片段，不需要按词分割延迟
+            aiMessage.content += data
+            
+            // 强制触发响应式更新
+            await nextTick()
+            
+            // 直接操作DOM元素来确保更新
+            const messageElements = document.querySelectorAll('.message-text')
+            const lastMessage = messageElements[messageElements.length - 1]
+            if (lastMessage) {
+              lastMessage.innerHTML = formatMessage(aiMessage.content)
+            }
+            
+            await scrollToBottom()
+          }
+        }
+      }
+    }
+    
+    aiMessage.isTyping = false
+    setTimeout(() => forceApplyTitleStyles(), 100)
+    
+  } catch (error) {
+    console.error('RAG知识库问答调用失败:', error)
+    messages.value.pop()
+    messages.value.push({
+      role: 'assistant',
+      content: '抱歉，知识库助理暂时无法响应您的请求。',
+      timestamp: new Date()
+    })
   }
 }
 
@@ -361,12 +573,19 @@ const callJavaGuiderAPI = async (message, conversationId) => {
     // 使用SSE流式接口，实现真正的实时打字机效果
     const url = `${getApiBaseUrl()}/ai/java_guider/chat/sse/emitter?message=${encodeURIComponent(message)}&conversationId=${conversationId}`
     
+    const token = tokenManager.getToken()
+    const headers = {
+      'Accept': 'text/event-stream',
+      'Cache-Control': 'no-cache'
+    }
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+
     const response = await fetch(url, {
       method: 'GET',
-      headers: {
-        'Accept': 'text/event-stream',
-        'Cache-Control': 'no-cache'
-      }
+      headers: headers,
+      credentials: 'include'
     })
     
     if (!response.ok) {
@@ -1242,6 +1461,24 @@ watch(messages, () => {
 .welcome-content p {
   color: #6c757d;
   margin-bottom: 2rem;
+}
+
+/* RAG 上传区域样式 */
+.rag-upload-container {
+  margin: 1.5rem auto;
+  min-width: 380px;
+}
+
+.dashed-border {
+  border: 2px dashed #ced4da !important;
+  transition: border-color 0.3s ease, background-color 0.3s ease, transform 0.3s ease;
+}
+
+.dashed-border:hover {
+  border-color: #f6d55c !important;
+  background-color: #f8f9fa !important;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(246, 213, 92, 0.15);
 }
 
 .quick-actions {
