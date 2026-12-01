@@ -492,9 +492,9 @@ const formatDate = (date) => {
 }
 
 const cleanText = (html) => {
-  const div = document.createElement('div')
-  div.innerHTML = html
-  return div.textContent || div.innerText || ''
+  if (!html) return ''
+  const doc = new DOMParser().parseFromString(DOMPurify.sanitize(String(html)), 'text/html')
+  return doc.body.textContent || ''
 }
 
 // 3D Flip logic removed in favor of Argon Cards

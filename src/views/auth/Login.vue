@@ -75,7 +75,7 @@
       <div class="social-login">
         <p>或通过以下方式登录</p>
         <div class="social-buttons">
-          <a href="http://localhost:8090/api/oauth2/authorization/github" class="social-btn github" title="GitHub 登录">
+          <a :href="githubOAuthUrl" class="social-btn github" title="GitHub 登录">
             <i class="fab fa-github"></i>
           </a>
           <button type="button" class="social-btn qq" disabled title="QQ 登录 (即将开放)">
@@ -111,11 +111,20 @@ const loginForm = ref({
 
 const showPassword = ref(false)
 const isLoading = ref(false)
+const errorMessage = ref('')
+const showSuccessMessage = ref(false)
+const successMessage = ref('')
+
+const rawApiBase = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
+const apiBase = rawApiBase.endsWith('/api') ? rawApiBase : `${rawApiBase}/api`
+const githubOAuthUrl = `${apiBase}/oauth2/authorization/github`
 
 // 处理登录
 const handleLogin = async () => {
+  errorMessage.value = ''
   if (!loginForm.value.account || !loginForm.value.password) {
-    toast.error('请填写账号和密码')
+    errorMessage.value = '请填写账号和密码'
+    toast.error(errorMessage.value)
     return
   }
 
@@ -126,15 +135,16 @@ const handleLogin = async () => {
 
     if (success) {
       toast.success('登录成功！')
-      // 登录成功，跳转到目标页面或首页
       const redirectTo = route.query.redirect || '/'
       router.push(redirectTo)
     } else {
-      toast.error(authStore.error || '登录失败，请检查用户名和密码')
+      errorMessage.value = authStore.error || '登录失败，请检查用户名和密码'
+      toast.error(errorMessage.value)
     }
   } catch (error) {
     console.error('登录失败:', error)
-    toast.error('登录失败，请稍后重试')
+    errorMessage.value = '登录失败，请稍后重试'
+    toast.error(errorMessage.value)
   } finally {
     isLoading.value = false
   }
@@ -142,15 +152,15 @@ const handleLogin = async () => {
 
 // 组件挂载时检查URL参数
 onMounted(() => {
-  // 检查是否是注册成功后跳转过来的
   if (route.query.registered === 'true') {
     showSuccessMessage.value = true
     successMessage.value = '注册成功！现在您可以使用新账户登录了。'
+    toast.success(successMessage.value)
   }
   
-  // 检查是否有登录错误参数
   if (route.query.error) {
     errorMessage.value = '登录失败，请检查用户名和密码'
+    toast.error(errorMessage.value)
   }
 })
 </script>

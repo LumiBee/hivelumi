@@ -58,34 +58,10 @@ const shouldShowFooter = computed(() => {
 
 onMounted(async () => {
   try {
-    // 检查是否是临时会话登录（非记住我）
-    const isTempSession = sessionStorage.getItem('temp_session') === 'true'
-    
-    // 如果是临时会话，则在页面刷新时清除登录状态
-    if (isTempSession) {
-      console.log('检测到临时会话，在页面刷新时将清除登录状态')
-      
-      // 页面加载时清除登录状态
-      if (document.visibilityState === 'visible') {
-        console.log('页面刷新，清除临时会话登录状态')
-        authStore.setUser(null)
-      }
-      
-      // 监听页面可见性变化，处理页面刷新情况
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && sessionStorage.getItem('temp_session') === 'true') {
-          console.log('页面重新可见，清除临时会话登录状态')
-          authStore.setUser(null)
-        }
-      })
-    }
-    
-    // 应用启动时检查用户登录状态，但只在没有用户信息时才检查
+    // 临时会话由 sessionStorage 生命周期自然管理（关闭标签页自动失效），不在切换标签页时误清登录态
     if (!authStore.isAuthenticated) {
       await authStore.checkAuthStatus()
     }
-    
-
   } catch (error) {
     console.error('检查认证状态失败:', error)
   }

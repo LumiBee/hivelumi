@@ -94,9 +94,11 @@ request.interceptors.response.use(
 
     const config = error.config
     const statusCode = error.response?.status
+    const method = (config?.method || 'get').toUpperCase()
+    const isIdempotent = ['GET', 'HEAD', 'OPTIONS'].includes(method)
 
-    // 仅对网络错误或 5xx 服务端临时错误进行重试，4xx（尤其是 401/403）绝不重试，避免跳过 401 登出处理
-    const isRetryable = !statusCode || statusCode >= 500
+    // 仅对幂等请求的网络错误或 5xx 临时错误进行重试，避免 POST/PUT/DELETE 重复提交，也绝不重试 4xx
+    const isRetryable = isIdempotent && (!statusCode || statusCode >= 500)
     if (isRetryable && config && config.retry) {
       config._retryCount = config._retryCount || 0
       if (config._retryCount < config.retry) {

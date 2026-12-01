@@ -191,6 +191,7 @@ import { useAuthStore } from '@/store/auth'
 import { useRouter } from 'vue-router'
 import { aiAPI } from '@/api'
 import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import tokenManager from '@/utils/token-manager'
 
 // 获取API基础URL
@@ -1099,20 +1100,18 @@ const formatMessage = (content) => {
       .replace(/^```/gm, '')
       .replace(/```$/gm, '')
     
-    // 使用自定义渲染器
+    // 使用自定义渲染器并通过 DOMPurify 防范 XSS
     const result = marked(processedContent, { renderer })
     
-    // 如果解析失败，尝试更简单的处理
     if (!result.includes('<h1>') && !result.includes('<h2>') && !result.includes('<h3>')) {
       const simpleResult = marked(processedContent.replace(/^```/gm, '').replace(/```$/gm, ''), { renderer })
-      return simpleResult
+      return DOMPurify.sanitize(simpleResult)
     }
     
-    return result
+    return DOMPurify.sanitize(result)
   } catch (error) {
     console.error('Markdown解析失败:', error)
-    // 如果解析失败，返回原始内容
-    return content.replace(/\n/g, '<br>')
+    return DOMPurify.sanitize(String(content).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>'))
   }
 }
 

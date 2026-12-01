@@ -219,6 +219,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { useRouter } from 'vue-router'
 import { aiAPI } from '@/api'
+import DOMPurify from 'dompurify'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -462,15 +463,18 @@ const callJavaGuiderAPI = async (message) => {
 
 const formatMessage = (content) => {
   if (!content) return ''
-  
-  // 增强的Markdown渲染，特别针对代码
-  return content
+  const escaped = String(content)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+  const html = escaped
+    .replace(/```java\n([\s\S]*?)\n```/g, '<pre class="code-block"><code class="language-java">$1</code></pre>')
+    .replace(/```\n([\s\S]*?)\n```/g, '<pre class="code-block"><code>$1</code></pre>')
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.*?)\*/g, '<em>$1</em>')
     .replace(/`(.*?)`/g, '<code class="inline-code">$1</code>')
-    .replace(/```java\n([\s\S]*?)\n```/g, '<pre class="code-block"><code class="language-java">$1</code></pre>')
-    .replace(/```\n([\s\S]*?)\n```/g, '<pre class="code-block"><code>$1</code></pre>')
     .replace(/\n/g, '<br>')
+  return DOMPurify.sanitize(html)
 }
 
 const formatTime = (timestamp) => {

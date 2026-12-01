@@ -36,13 +36,17 @@ export function removeToken() {
   sessionStorage.removeItem(TOKEN_KEY);
 }
 
-// --- 原有的过期检查方法 ---
+// --- 过期检查方法（兼容 Base64Url 编码与补位） ---
 export function getTokenExpiry(token) {
   if (!token) return null
   try {
     const parts = token.split('.')
     if (parts.length !== 3) return null
-    const payload = JSON.parse(atob(parts[1]))
+    let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    while (base64.length % 4 !== 0) {
+      base64 += '='
+    }
+    const payload = JSON.parse(atob(base64))
     if (payload.exp) {
       return payload.exp * 1000
     }
