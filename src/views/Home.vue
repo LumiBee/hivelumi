@@ -17,10 +17,11 @@
             >
               <div class="carousel-image-wrapper">
                 <LazyImage 
-                  :src="getProcessedImageUrl(article.backgroundUrl) || '/img/optimized/demo/1.webp'" 
+                  :src="getProcessedImageUrl(article.backgroundUrl) || '/img/optimized/demo/slide1.webp'" 
                   :alt="article.title"
                   class="carousel-image"
                   :no-lazy="index === 0"
+                  :fetchpriority="index === 0 ? 'high' : 'low'"
                 />
                 <div class="carousel-overlay cinematic-overlay"></div>
               </div>
@@ -68,7 +69,7 @@
             <!-- Default Slides (if no featured articles) -->
             <div v-if="!featuredArticles.length" class="modern-carousel-item active">
               <div class="carousel-image-wrapper">
-                <LazyImage src="/img/optimized/demo/1.webp" alt="欢迎来到Lumi Hive" class="carousel-image" :no-lazy="true" />
+                <LazyImage src="/img/optimized/demo/slide1.webp" alt="欢迎来到Lumi Hive" class="carousel-image" :no-lazy="true" fetchpriority="high" />
                 <div class="carousel-overlay cinematic-overlay"></div>
               </div>
               <div class="carousel-content-wrapper">
@@ -448,7 +449,7 @@ const navigateToTag = (tagName) => {
 }
 
 const getProcessedImageUrl = (url) => {
-  if (!url) return '/img/demo/1.jpg'
+  if (!url) return '/img/optimized/demo/slide1.webp'
   if (url.startsWith('http://localhost:8090/')) {
     url = url.replace('http://localhost:8090', '')
   }
@@ -805,6 +806,13 @@ onBeforeUnmount(() => {
 
 .modern-carousel-item.active .carousel-image {
   transform: scale(1.04);
+}
+
+.carousel-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .cinematic-overlay {

@@ -6,8 +6,8 @@
       :alt="alt"
       :class="['lazy-image', imageClass, { 'shape-hexagon': shape === 'hexagon' }]"
       :style="imageStyle"
-      loading="lazy"
-      :fetchpriority="fetchpriority"
+      :loading="loadingAttr"
+      :fetchpriority="priorityAttr"
     />
     <div v-else class="placeholder"></div>
   </div>
@@ -39,6 +39,10 @@ export default {
       type: String,
       default: null
     },
+    noLazy: {
+      type: Boolean,
+      default: false
+    },
     shape: {
       type: String,
       default: 'rect', // 'rect' | 'hexagon'
@@ -47,6 +51,10 @@ export default {
   },
   setup(props) {
     const hasSource = computed(() => !!props.src);
+    const loadingAttr = computed(() =>
+      props.noLazy || props.fetchpriority === 'high' ? null : 'lazy'
+    );
+    const priorityAttr = computed(() => props.fetchpriority || null);
 
     const imageSource = computed(() => {
       if (!props.src) {
@@ -64,7 +72,9 @@ export default {
 
     return {
       hasSource,
-      imageSource
+      imageSource,
+      loadingAttr,
+      priorityAttr
     };
   }
 };
@@ -74,6 +84,7 @@ export default {
 .lazy-image-wrapper {
   width: 100%;
   height: 100%;
+  overflow: hidden;
 }
 .placeholder {
   width: 100%;
@@ -81,8 +92,12 @@ export default {
   background: #f0f0f0;
 }
 .lazy-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: opacity 0.5s ease-in-out;
-  background-color: #f3f4f6;
+  background-color: transparent;
   opacity: 0.7;
 }
 
