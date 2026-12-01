@@ -94,7 +94,7 @@
           </div>
 
           <div class="topbar-actions">
-            <!-- RAG 检索模式切换（增强 RRF vs 基础） -->
+            <!-- RAG 检索模式切换（增强 RRF / 双路混合 / 基础向量 / BM25 对比） -->
             <div
               v-if="getCurrentAssistant().type === 'rag'"
               class="rag-mode-segment"
@@ -105,17 +105,37 @@
                 type="button"
                 class="segment-item"
                 :class="{ active: ragMode === 'advanced' }"
+                :aria-pressed="ragMode === 'advanced'"
                 @click="ragMode = 'advanced'"
               >
-                增强检索
+                增强 RRF
+              </button>
+              <button
+                type="button"
+                class="segment-item"
+                :class="{ active: ragMode === 'hybrid' }"
+                :aria-pressed="ragMode === 'hybrid'"
+                @click="ragMode = 'hybrid'"
+              >
+                双路混合
               </button>
               <button
                 type="button"
                 class="segment-item"
                 :class="{ active: ragMode === 'naive' }"
+                :aria-pressed="ragMode === 'naive'"
                 @click="ragMode = 'naive'"
               >
-                基础检索
+                基础向量
+              </button>
+              <button
+                type="button"
+                class="segment-item"
+                :class="{ active: ragMode === 'bm25' }"
+                :aria-pressed="ragMode === 'bm25'"
+                @click="ragMode = 'bm25'"
+              >
+                BM25
               </button>
             </div>
 
@@ -211,14 +231,14 @@
                   <div class="rag-upload-inner">
                     <p class="rag-upload-title">构建你的个人 RAG 知识库</p>
                     <p class="rag-upload-hint">
-                      支持上传 PDF 文档或一键同步站内已发布文章，默认开启 Query Rewriting + RRF 混合检索
+                      支持上传 PDF / Markdown / TXT 文档或同步站内文章，默认开启 Query 改写 + ES BM25 与向量双路 RRF 检索
                     </p>
 
                     <input
                       ref="ragFileInput"
                       type="file"
                       class="visually-hidden"
-                      accept=".pdf"
+                      accept=".pdf,.md,.markdown,.txt"
                       @change="handleRagFileUpload"
                     />
 
@@ -230,7 +250,7 @@
                         @click="triggerRagUpload"
                       >
                         <span v-if="isUploading" class="spinner-inline light"></span>
-                        <span>{{ isUploading ? '正在向量化...' : '选择 PDF 文档' }}</span>
+                        <span>{{ isUploading ? '正在向量化...' : '上传 PDF / MD 文档' }}</span>
                       </button>
 
                       <button
@@ -274,7 +294,7 @@
                         @click="selectRagDocument(doc)"
                       >
                         <span class="doc-type-tag" :class="doc.docType">
-                          {{ doc.docType === 'article' ? '文章' : 'PDF' }}
+                          {{ doc.docType === 'article' ? '文章' : doc.docType === 'markdown' ? 'MD' : 'PDF' }}
                         </span>
                         <span class="doc-name">{{ doc.sourceName }}</span>
                         <span class="doc-chunks">{{ doc.chunkCount }} 块</span>
@@ -364,16 +384,17 @@
                     <button
                       type="button"
                       class="citations-toggle"
+                      :aria-expanded="Boolean(message.citationsOpen)"
                       @click="message.citationsOpen = !message.citationsOpen"
                     >
                       <span class="citations-toggle-left">
                         <span class="citations-badge">参考来源 · {{ message.citations.length }}</span>
                         <span
-                          v-if="message.rewrittenQuery && message.ragMode === 'advanced'"
+                          v-if="message.ragMode === 'advanced' || message.ragMode === 'hybrid'"
                           class="rewrite-pill"
-                          :title="`检索改写：${message.rewrittenQuery}`"
+                          :title="message.retrievalSummary || (message.rewrittenQuery ? `检索改写：${message.rewrittenQuery}` : '')"
                         >
-                          RRF 增强
+                          {{ message.ragMode === 'advanced' ? 'RRF 增强' : '双路 RRF' }}
                         </span>
                       </span>
                       <span class="citations-chevron">{{ message.citationsOpen ? '收起' : '展开出处' }}</span>
@@ -388,10 +409,11 @@
                         <div class="citation-head">
                           <span class="citation-index">[{{ item.index }}]</span>
                           <span class="doc-type-tag" :class="item.docType">
-                            {{ item.docType === 'article' ? '站内文章' : 'PDF' }}
+                            {{ item.docType === 'article' ? '站内文章' : item.docType === 'markdown' ? 'MD' : 'PDF' }}
                           </span>
                           <span class="citation-source">{{ item.sourceName }}</span>
                           <span v-if="item.pageNumber" class="citation-meta">第 {{ item.pageNumber }} 页</span>
+                          <span v-else-if="item.sectionTitle" class="citation-meta">{{ item.sectionTitle }}</span>
                           <span v-if="item.score != null" class="citation-score">相关度 {{ item.score }}</span>
                         </div>
                         <p class="citation-snippet">{{ item.snippet }}</p>
@@ -690,7 +712,10 @@ const clearConversation = () => {
 const waitingStageText = computed(() => {
   const type = getCurrentAssistant().type
   if (type === 'rag') {
-    return ragMode.value === 'advanced' ? '正在改写查询并执行 RRF 混合检索...' : '正在检索知识库相关片段...'
+    if (ragMode.value === 'advanced') return '正在改写查询并执行 ES BM25 + 向量 RRF 检索...'
+    if (ragMode.value === 'hybrid') return '正在执行 ES BM25 + 向量双路 RRF 检索...'
+    if (ragMode.value === 'bm25') return '正在执行 Elasticsearch BM25 全文检索...'
+    return '正在执行基础向量检索...'
   }
   if (type === 'java') {
     return '正在思考并组织技术解答...'
@@ -738,8 +763,15 @@ const triggerRagUpload = () => {
 
 const uploadRagFile = async (file) => {
   if (!file) return
-  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-    showNotification('目前仅支持 PDF 格式文档', 'danger')
+  const lower = file.name.toLowerCase()
+  const isSupported =
+    file.type === 'application/pdf' ||
+    lower.endsWith('.pdf') ||
+    lower.endsWith('.md') ||
+    lower.endsWith('.markdown') ||
+    lower.endsWith('.txt')
+  if (!isSupported) {
+    showNotification('目前仅支持 PDF、Markdown (.md) 或文本 (.txt) 文档', 'danger')
     return
   }
 
@@ -911,6 +943,7 @@ const callRagAPI = async (message) => {
       isTyping: true,
       ragMode: ragMode.value,
       rewrittenQuery: '',
+      retrievalSummary: '',
       citations: [],
       citationsOpen: false
     }) - 1
@@ -938,6 +971,13 @@ const callRagAPI = async (message) => {
           const meta = JSON.parse(payload)
           messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
           messages.value[msgIdx].ragMode = meta.mode || ragMode.value
+          const parts = []
+          if (meta.rewrittenQuery) parts.push(`改写：${meta.rewrittenQuery}`)
+          if (meta.vectorCandidates != null || meta.bm25Candidates != null) {
+            parts.push(`向量候选 ${meta.vectorCandidates ?? 0} / BM25 候选 ${meta.bm25Candidates ?? 0}`)
+          }
+          if (meta.latencyMs != null) parts.push(`耗时 ${meta.latencyMs}ms`)
+          messages.value[msgIdx].retrievalSummary = parts.join(' | ')
         } catch {
           // ignore malformed meta event
         }
@@ -2762,6 +2802,11 @@ watch(messages, () => {
 .doc-type-tag.article {
   background: rgba(246, 185, 59, 0.22);
   color: #9a6b12;
+}
+
+.doc-type-tag.markdown {
+  background: rgba(52, 199, 89, 0.16);
+  color: #15803d;
 }
 
 .doc-name {
