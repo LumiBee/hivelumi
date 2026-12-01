@@ -148,18 +148,50 @@ export const aiAPI = {
         method: 'POST',
         body: formData,
         headers: headers,
-        credentials: 'include' // 确保携带跨域 cookie 和 session
+        credentials: 'include'
       })
 
+      const contentType = response.headers.get('content-type') || ''
+      const payload = contentType.includes('application/json')
+        ? await response.json()
+        : await response.text()
+
       if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP ${response.status}: ${errorText}`)
+        const msg = typeof payload === 'object' ? (payload.message || JSON.stringify(payload)) : payload
+        const err = new Error(msg || `HTTP ${response.status}`)
+        err.status = response.status
+        throw err
       }
 
-      return await response.text()
+      return payload
     } catch (error) {
       console.error('RAG知识库文档上传失败:', error)
-      throw new Error(error.message)
+      throw error
     }
+  },
+
+  // 获取当前用户的 RAG 知识库文档列表
+  getRagDocuments: async () => {
+    const response = await request({
+      url: '/ai/rag/documents',
+      method: 'get'
+    })
+    return Array.isArray(response) ? response : (response?.data || [])
+  },
+
+  // 删除指定 RAG 知识库文档及其向量切片
+  deleteRagDocument: async (docId) => {
+    return request({
+      url: `/ai/rag/documents/${docId}`,
+      method: 'delete'
+    })
+  },
+
+  // 一键同步当前用户已发布的站内文章到 RAG 知识库
+  syncArticlesToRag: async () => {
+    return request({
+      url: '/ai/rag/sync-articles',
+      method: 'post'
+    })
   }
 }

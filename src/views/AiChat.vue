@@ -94,6 +94,31 @@
           </div>
 
           <div class="topbar-actions">
+            <!-- RAG 检索模式切换（增强 RRF vs 基础） -->
+            <div
+              v-if="getCurrentAssistant().type === 'rag'"
+              class="rag-mode-segment"
+              role="group"
+              aria-label="RAG 检索模式"
+            >
+              <button
+                type="button"
+                class="segment-item"
+                :class="{ active: ragMode === 'advanced' }"
+                @click="ragMode = 'advanced'"
+              >
+                增强检索
+              </button>
+              <button
+                type="button"
+                class="segment-item"
+                :class="{ active: ragMode === 'naive' }"
+                @click="ragMode = 'naive'"
+              >
+                基础检索
+              </button>
+            </div>
+
             <!-- RAG 当前检索范围胶囊 -->
             <div
               v-if="getCurrentAssistant().type === 'rag' && (uploadedFileName || useGlobalKnowledgeBase)"
@@ -184,8 +209,10 @@
                   @drop.prevent="handleRagDrop"
                 >
                   <div class="rag-upload-inner">
-                    <p class="rag-upload-title">上传 PDF 构建专属知识库</p>
-                    <p class="rag-upload-hint">支持拖拽或点击选择 .pdf 文档，向量化完成后即可精准问答</p>
+                    <p class="rag-upload-title">构建你的个人 RAG 知识库</p>
+                    <p class="rag-upload-hint">
+                      支持上传 PDF 文档或一键同步站内已发布文章，默认开启 Query Rewriting + RRF 混合检索
+                    </p>
 
                     <input
                       ref="ragFileInput"
@@ -199,11 +226,21 @@
                       <button
                         type="button"
                         class="apple-pill-btn apple-btn-primary"
-                        :disabled="isUploading"
+                        :disabled="isUploading || isSyncingArticles"
                         @click="triggerRagUpload"
                       >
                         <span v-if="isUploading" class="spinner-inline light"></span>
                         <span>{{ isUploading ? '正在向量化...' : '选择 PDF 文档' }}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="apple-pill-btn apple-btn-secondary"
+                        :disabled="isUploading || isSyncingArticles"
+                        @click="syncCommunityArticles"
+                      >
+                        <span v-if="isSyncingArticles" class="spinner-inline"></span>
+                        <span>{{ isSyncingArticles ? '同步中...' : '同步站内文章' }}</span>
                       </button>
 
                       <button
@@ -217,6 +254,43 @@
                     </div>
                   </div>
                 </LiquidGlass>
+
+                <!-- 已入库文档列表（点击限定范围，支持删除） -->
+                <div v-if="ragDocuments.length > 0" class="rag-doc-library">
+                  <div class="rag-doc-library-header">
+                    <span>已入库文档（{{ ragDocuments.length }}）</span>
+                    <span class="rag-doc-tip">点击文档可限定单文档问答</span>
+                  </div>
+                  <div class="rag-doc-chips">
+                    <div
+                      v-for="doc in ragDocuments"
+                      :key="doc.id"
+                      class="rag-doc-chip"
+                      :class="{ active: uploadedFileName === doc.sourceName && !useGlobalKnowledgeBase }"
+                    >
+                      <button
+                        type="button"
+                        class="rag-doc-select"
+                        @click="selectRagDocument(doc)"
+                      >
+                        <span class="doc-type-tag" :class="doc.docType">
+                          {{ doc.docType === 'article' ? '文章' : 'PDF' }}
+                        </span>
+                        <span class="doc-name">{{ doc.sourceName }}</span>
+                        <span class="doc-chunks">{{ doc.chunkCount }} 块</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="rag-doc-delete"
+                        title="从知识库移除"
+                        aria-label="从知识库移除"
+                        @click.stop="deleteRagDocument(doc)"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <!-- 快捷提问毛玻璃胶囊 -->
@@ -275,6 +349,49 @@
                     <span></span>
                     <span></span>
                     <span></span>
+                  </div>
+
+                  <!-- RAG 引用溯源折叠抽屉 -->
+                  <div
+                    v-if="message.role === 'assistant' && message.citations && message.citations.length > 0"
+                    class="citations-box"
+                  >
+                    <button
+                      type="button"
+                      class="citations-toggle"
+                      @click="message.citationsOpen = !message.citationsOpen"
+                    >
+                      <span class="citations-toggle-left">
+                        <span class="citations-badge">参考来源 · {{ message.citations.length }}</span>
+                        <span
+                          v-if="message.rewrittenQuery && message.ragMode === 'advanced'"
+                          class="rewrite-pill"
+                          :title="`检索改写：${message.rewrittenQuery}`"
+                        >
+                          RRF 增强
+                        </span>
+                      </span>
+                      <span class="citations-chevron">{{ message.citationsOpen ? '收起' : '展开出处' }}</span>
+                    </button>
+
+                    <div v-if="message.citationsOpen" class="citations-list">
+                      <div
+                        v-for="item in message.citations"
+                        :key="item.index"
+                        class="citation-card"
+                      >
+                        <div class="citation-head">
+                          <span class="citation-index">[{{ item.index }}]</span>
+                          <span class="doc-type-tag" :class="item.docType">
+                            {{ item.docType === 'article' ? '站内文章' : 'PDF' }}
+                          </span>
+                          <span class="citation-source">{{ item.sourceName }}</span>
+                          <span v-if="item.pageNumber" class="citation-meta">第 {{ item.pageNumber }} 页</span>
+                          <span v-if="item.score != null" class="citation-score">相关度 {{ item.score }}</span>
+                        </div>
+                        <p class="citation-snippet">{{ item.snippet }}</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -449,9 +566,12 @@ const aiAssistants = ref([
 ])
 
 const isUploading = ref(false)
+const isSyncingArticles = ref(false)
 const isDraggingRag = ref(false)
 const uploadedFileName = ref(null)
 const useGlobalKnowledgeBase = ref(false)
+const ragMode = ref('advanced')
+const ragDocuments = ref([])
 const ragFileInput = ref(null)
 
 const showNotification = (message, type = 'info') => {
@@ -460,6 +580,54 @@ const showNotification = (message, type = 'info') => {
   notificationTimer = setTimeout(() => {
     notification.value.show = false
   }, 3200)
+}
+
+const loadRagDocuments = async () => {
+  try {
+    ragDocuments.value = await aiAPI.getRagDocuments()
+  } catch (error) {
+    console.debug('加载知识库文档列表失败:', error)
+  }
+}
+
+const selectRagDocument = (doc) => {
+  uploadedFileName.value = doc.sourceName
+  useGlobalKnowledgeBase.value = false
+  showNotification(`已限定检索范围：《${doc.sourceName}》`, 'info')
+}
+
+const deleteRagDocument = async (doc) => {
+  try {
+    await aiAPI.deleteRagDocument(doc.id)
+    ragDocuments.value = ragDocuments.value.filter((d) => d.id !== doc.id)
+    if (uploadedFileName.value === doc.sourceName) {
+      uploadedFileName.value = null
+    }
+    showNotification(`已移除文档「${doc.sourceName}」`, 'success')
+  } catch (error) {
+    showNotification('删除文档失败：' + (error.message || '请稍后重试'), 'danger')
+  }
+}
+
+const syncCommunityArticles = async () => {
+  try {
+    isSyncingArticles.value = true
+    const res = await aiAPI.syncArticlesToRag()
+    const synced = res?.syncedArticles ?? 0
+    const chunks = res?.totalChunks ?? 0
+    await loadRagDocuments()
+    if (synced > 0) {
+      useGlobalKnowledgeBase.value = true
+      uploadedFileName.value = null
+      showNotification(`已同步 ${synced} 篇站内文章（共 ${chunks} 个语义切片）`, 'success')
+    } else {
+      showNotification('暂无可同步的已发布文章', 'info')
+    }
+  } catch (error) {
+    showNotification('同步站内文章失败：' + (error?.data?.message || error.message || '请检查 ES 服务'), 'danger')
+  } finally {
+    isSyncingArticles.value = false
+  }
 }
 
 const quickActions = computed(() => {
@@ -501,6 +669,9 @@ const selectAssistant = (assistantId) => {
   stopGeneration()
   selectedAssistant.value = assistantId
   messages.value = []
+  if (assistantId === 'knowledge-base') {
+    loadRagDocuments()
+  }
 }
 
 const clearConversation = () => {
@@ -540,10 +711,11 @@ const uploadRagFile = async (file) => {
     await aiAPI.uploadRagDocument(file)
     uploadedFileName.value = file.name
     useGlobalKnowledgeBase.value = false
+    await loadRagDocuments()
     showNotification(`文档「${file.name}」向量化完成`, 'success')
     messages.value.push({
       role: 'assistant',
-      content: `已成功解析文档 **${file.name}**。\n\n你可以开始向我提问关于这份文档的任何细节。`,
+      content: `已成功解析文档 **${file.name}**。\n\n你可以开始向我提问关于这份文档的任何细节，回答将自动附带原文引用出处。`,
       timestamp: new Date()
     })
   } catch (error) {
@@ -663,8 +835,8 @@ const callAiAPI = async (assistant, message) => {
 
 const callRagAPI = async (message) => {
   try {
-    let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}`
-    if (uploadedFileName.value) {
+    let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}&mode=${encodeURIComponent(ragMode.value)}`
+    if (uploadedFileName.value && !useGlobalKnowledgeBase.value) {
       url += `&fileName=${encodeURIComponent(uploadedFileName.value)}`
     }
 
@@ -695,12 +867,17 @@ const callRagAPI = async (message) => {
       role: 'assistant',
       content: '',
       timestamp: new Date(),
-      isTyping: true
+      isTyping: true,
+      ragMode: ragMode.value,
+      rewrittenQuery: '',
+      citations: [],
+      citationsOpen: false
     }) - 1
 
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
     let accumulatedData = ''
+    let currentEvent = 'message'
 
     let streamDone = false
     while (!streamDone) {
@@ -714,10 +891,37 @@ const callRagAPI = async (message) => {
       const lines = accumulatedData.split('\n')
       accumulatedData = lines.pop() || ''
 
-      for (const line of lines) {
+      for (const rawLine of lines) {
+        const line = rawLine.replace(/\r$/, '')
+        if (!line) {
+          currentEvent = 'message'
+          continue
+        }
+        if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim()
+          continue
+        }
         if (line.startsWith('data:')) {
           const data = line.slice(5).trim()
-          if (data && data !== '[DONE]') {
+          if (!data || data === '[DONE]') continue
+          if (currentEvent === 'meta') {
+            try {
+              const meta = JSON.parse(data)
+              messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
+              messages.value[msgIdx].ragMode = meta.mode || ragMode.value
+            } catch {
+              // ignore malformed meta event
+            }
+          } else if (currentEvent === 'citations') {
+            try {
+              const parsedCitations = JSON.parse(data)
+              if (Array.isArray(parsedCitations)) {
+                messages.value[msgIdx].citations = parsedCitations
+              }
+            } catch {
+              // ignore malformed citations event
+            }
+          } else {
             messages.value[msgIdx].content += data
             await scrollToBottom()
           }
@@ -2314,6 +2518,236 @@ watch(messages, () => {
   padding: 0;
   border: 0;
   white-space: nowrap;
+}
+
+/* RAG 模式分段开关 */
+.rag-mode-segment {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(118, 118, 128, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.segment-item {
+  border: none;
+  background: transparent;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #515154;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.segment-item.active {
+  background: rgba(255, 255, 255, 0.94);
+  color: #1d1d1f;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+
+/* RAG 已入库文档列表 */
+.rag-doc-library {
+  margin-block-start: 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  text-align: start;
+}
+
+.rag-doc-library-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.rag-doc-tip {
+  font-weight: 400;
+  font-size: 0.72rem;
+  color: #86868b;
+}
+
+.rag-doc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.rag-doc-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  padding: 3px 5px 3px 6px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.rag-doc-chip.active {
+  border-color: rgba(52, 199, 89, 0.55);
+  box-shadow: 0 0 0 2px rgba(52, 199, 89, 0.16);
+}
+
+.rag-doc-select {
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: #1d1d1f;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.doc-type-tag {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 113, 227, 0.12);
+  color: #0066cc;
+  flex-shrink: 0;
+}
+
+.doc-type-tag.article {
+  background: rgba(246, 185, 59, 0.22);
+  color: #9a6b12;
+}
+
+.doc-name {
+  max-inline-size: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.doc-chunks {
+  font-size: 0.69rem;
+  color: #86868b;
+}
+
+.rag-doc-delete {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #86868b;
+  font-size: 0.85rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.rag-doc-delete:hover {
+  background: rgba(255, 59, 48, 0.12);
+  color: #d70015;
+}
+
+/* AI 回答底部引用溯源抽屉 */
+.citations-box {
+  margin-block-start: 12px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.citations-toggle {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  color: #515154;
+  font-size: 0.76rem;
+}
+
+.citations-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.citations-badge {
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.rewrite-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(52, 199, 89, 0.14);
+  color: #15803d;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.citations-chevron {
+  color: #0071e3;
+  font-weight: 500;
+}
+
+.citations-list {
+  margin-block-start: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.citation-card {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.citation-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-end: 5px;
+  font-size: 0.75rem;
+}
+
+.citation-index {
+  font-weight: 700;
+  color: #1d1d1f;
+}
+
+.citation-source {
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.citation-meta,
+.citation-score {
+  font-size: 0.7rem;
+  color: #86868b;
+}
+
+.citation-snippet {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: #515154;
 }
 
 /* 响应式适配 */
