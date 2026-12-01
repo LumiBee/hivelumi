@@ -4,9 +4,6 @@
       <!-- 顶部标题栏 -->
       <header class="messages-page-header">
         <div class="header-title-group">
-          <div class="header-icon-badge" aria-hidden="true">
-            <i class="fas fa-envelope"></i>
-          </div>
           <div>
             <div class="header-title-row">
               <h1 class="messages-title">站内私信</h1>
@@ -14,7 +11,7 @@
                 {{ totalUnread > 99 ? '99+' : totalUnread }} 条未读
               </span>
             </div>
-            <p class="messages-subtitle">左侧展示全部历史会话与已关注创作者，支持即时搜索与同步</p>
+            <p class="messages-subtitle">全部会话与已关注创作者</p>
           </div>
         </div>
 
@@ -30,8 +27,7 @@
           :disabled="loadingContacts"
           @click="loadAllContacts()"
         >
-          <i class="fas fa-sync-alt" :class="{ 'fa-spin': loadingContacts }"></i>
-          <span>刷新列表</span>
+          <span>{{ loadingContacts ? '刷新中...' : '刷新' }}</span>
         </LiquidGlass>
       </header>
 
@@ -676,19 +672,6 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 14px;
-}
-
-.header-icon-badge {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #f6b93b 0%, #e58e26 100%);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 1.15rem;
-  box-shadow: 0 8px 18px -4px rgba(246, 185, 59, 0.45);
-  flex-shrink: 0;
 }
 
 .header-title-row {

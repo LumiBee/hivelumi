@@ -1,6 +1,6 @@
 <template>
   <div class="publish-page">
-    <!-- 悬浮玻璃通知胶囊 -->
+    <!-- 悬浮通知胶囊 -->
     <Transition name="toast-slide">
       <div
         v-if="notification.show"
@@ -9,16 +9,6 @@
         role="status"
         aria-live="polite"
       >
-        <i
-          :class="
-            notification.type === 'success'
-              ? 'fas fa-check-circle'
-              : notification.type === 'info'
-                ? 'fas fa-info-circle'
-                : 'fas fa-exclamation-circle'
-          "
-          aria-hidden="true"
-        ></i>
         <span>{{ notification.message }}</span>
         <button
           type="button"
@@ -26,26 +16,23 @@
           aria-label="关闭通知"
           @click="notification.show = false"
         >
-          <i class="fas fa-times"></i>
+          ×
         </button>
       </div>
     </Transition>
 
     <!-- 主玻璃创作工作台 -->
-    <div class="unified-editor-container glass-panel">
+    <div class="unified-editor-container">
       <!-- 顶部标题与操作栏 -->
       <header class="title-section">
         <div class="title-input-group">
-          <span class="title-icon-badge" aria-hidden="true">
-            <i class="fas fa-feather-alt"></i>
-          </span>
           <label for="articleTitleInput" class="visually-hidden">文章标题</label>
           <input
             id="articleTitleInput"
             v-model="articleForm.title"
             type="text"
             class="header-title-input"
-            placeholder="请输入一个吸引人的文章标题..."
+            placeholder="请输入文章标题..."
             maxlength="100"
             @input="handleTitleChange"
           />
@@ -58,20 +45,11 @@
             class="auto-save-pill"
             :class="{
               saving: autoSaveStatus.includes('正在') || autoSaveStatus.includes('未保存'),
-              saved: autoSaveStatus.includes('已自动保存'),
+              saved: autoSaveStatus.includes('已保存'),
               failed: autoSaveStatus.includes('失败')
             }"
           >
             <span v-if="autoSaveStatus === '正在自动保存...'" class="spinner-inline"></span>
-            <i
-              v-else
-              class="fas"
-              :class="{
-                'fa-check-circle': autoSaveStatus.includes('已自动保存'),
-                'fa-exclamation-circle': autoSaveStatus === '自动保存失败',
-                'fa-circle': autoSaveStatus.includes('未保存')
-              }"
-            ></i>
             <span>{{ autoSaveStatus }}</span>
           </span>
 
@@ -84,11 +62,9 @@
             :blur="12"
             :displacement-scale="10"
             interactive
-            title="导入 Markdown 文件"
             @click="triggerMarkdownImport"
           >
-            <i class="fas fa-file-import"></i>
-            <span class="btn-label">导入 Markdown</span>
+            <span>导入 Markdown</span>
           </LiquidGlass>
 
           <LiquidGlass
@@ -103,8 +79,7 @@
             :disabled="isSaving"
             @click="saveDraft"
           >
-            <i class="fas" :class="isSaving ? 'fa-spinner fa-spin' : 'fa-bookmark'"></i>
-            <span class="btn-label">{{ isSaving ? '保存中...' : '保存草稿' }}</span>
+            <span>{{ isSaving ? '保存中...' : '保存草稿' }}</span>
           </LiquidGlass>
 
           <LiquidGlass
@@ -118,7 +93,6 @@
             interactive
             @click="openPublishModal"
           >
-            <i class="fas fa-paper-plane"></i>
             <span>{{ isEditMode ? '更新文章' : '发布文章' }}</span>
           </LiquidGlass>
         </div>
@@ -126,23 +100,11 @@
 
       <!-- 正文状态与统计条 -->
       <div class="editor-meta-bar">
-        <div class="editor-meta-left">
-          <span id="articleContentLabel" class="editor-section-badge">
-            <i class="fas fa-pen-nib"></i>
-            Markdown 正文创作
-          </span>
-          <span class="editor-tip">支持实时预览、图片拖拽上传及代码块高亮</span>
-        </div>
-
+        <span id="articleContentLabel" class="editor-section-title">正文</span>
         <div class="editor-meta-right">
-          <span class="stat-pill">
-            <i class="fas fa-align-left"></i>
-            {{ wordCount }} 字
-          </span>
-          <span class="stat-pill">
-            <i class="far fa-clock"></i>
-            约 {{ estimatedReadMinutes }} 分钟阅读
-          </span>
+          <span>{{ wordCount }} 字</span>
+          <span class="meta-dot">·</span>
+          <span>约 {{ estimatedReadMinutes }} 分钟阅读</span>
         </div>
       </div>
 
@@ -171,16 +133,11 @@
     >
       <form class="publish-modal-card" novalidate @submit.prevent="confirmPublish">
         <header class="publish-modal-header">
-          <div class="modal-title-wrap">
-            <span class="modal-title-badge" aria-hidden="true">
-              <i class="fas fa-sliders-h"></i>
-            </span>
-            <div>
-              <h2 id="publish-dialog-title" class="modal-heading">
-                {{ isEditMode ? '更新文章设置' : '发布设置' }}
-              </h2>
-              <p class="modal-subheading">完善摘要、封面、标签与作品集归属，让读者更快发现你的内容</p>
-            </div>
+          <div>
+            <h2 id="publish-dialog-title" class="modal-heading">
+              {{ isEditMode ? '更新文章' : '发布文章' }}
+            </h2>
+            <p class="modal-subheading">补充摘要、封面与分类信息</p>
           </div>
           <button
             type="button"
@@ -188,19 +145,18 @@
             aria-label="关闭发布设置"
             @click="closePublishModal"
           >
-            <i class="fas fa-times"></i>
+            ✕
           </button>
         </header>
 
         <div class="publish-modal-body custom-scroller">
           <div class="settings-grid">
-            <!-- 左列：摘要 + 封面 + 标签 -->
+            <!-- 左列：摘要 + 封面 -->
             <div class="settings-column">
               <!-- 文章摘要 -->
               <section class="setting-card">
                 <div class="setting-header-row">
                   <label for="articleExcerpt" class="setting-label">
-                    <i class="fas fa-align-left"></i>
                     文章摘要
                     <span class="required-badge">必填</span>
                   </label>
@@ -210,21 +166,17 @@
                       type="button"
                       class="mini-action-btn ai"
                       :disabled="!articleForm.content.trim() || isGeneratingSummary"
-                      title="使用 AI 根据正文自动提取摘要"
                       @click="generateAISummary"
                     >
-                      <i class="fas" :class="isGeneratingSummary ? 'fa-spinner fa-spin' : 'fa-magic'"></i>
-                      <span>{{ isGeneratingSummary ? '生成中...' : 'AI 生成摘要' }}</span>
+                      {{ isGeneratingSummary ? '生成中...' : 'AI 生成摘要' }}
                     </button>
                     <button
                       v-if="articleForm.excerpt"
                       type="button"
                       class="mini-action-btn danger"
-                      title="清空摘要"
                       @click="clearExcerpt"
                     >
-                      <i class="fas fa-trash-alt"></i>
-                      <span>清空</span>
+                      清空
                     </button>
                   </div>
                 </div>
@@ -241,17 +193,16 @@
                   :class="{ invalid: showExcerptError }"
                   :aria-invalid="showExcerptError ? 'true' : 'false'"
                   aria-describedby="excerpt-help"
-                  placeholder="用简明的一段话概括文章核心观点，或点击右上角 AI 自动提取..."
+                  placeholder="简要概括文章核心内容..."
                   @blur="excerptTouched = true"
                   @input="onExcerptInput"
                 ></textarea>
 
                 <div id="excerpt-help" class="field-footer">
                   <span v-if="showExcerptError" class="field-error-text" role="alert">
-                    <i class="fas fa-exclamation-circle"></i>
-                    请先填写文章摘要后再发布
+                    请填写文章摘要
                   </span>
-                  <span v-else class="field-hint-text">摘要会展示在首页信息流与社交分享卡片中</span>
+                  <span v-else class="field-hint-text">将展示在首页与分享卡片中</span>
                   <span class="char-counter" :class="{ warn: articleForm.excerpt.length > 260 }">
                     {{ articleForm.excerpt.length }}/300
                   </span>
@@ -261,19 +212,14 @@
               <!-- 封面图片 -->
               <section class="setting-card">
                 <div class="setting-header-row">
-                  <span class="setting-label">
-                    <i class="fas fa-image"></i>
-                    封面图片
-                    <span class="optional-badge">可选</span>
-                  </span>
+                  <span class="setting-label">封面图片</span>
                   <button
                     v-if="coverPreview"
                     type="button"
                     class="mini-action-btn danger"
                     @click="removeCover"
                   >
-                    <i class="fas fa-trash-alt"></i>
-                    <span>移除封面</span>
+                    移除
                   </button>
                 </div>
 
@@ -292,14 +238,10 @@
                   @drop.prevent="handleCoverDrop"
                 >
                   <div v-if="!coverPreview" class="cover-placeholder">
-                    <div class="cover-upload-icon">
-                      <i class="fas fa-cloud-upload-alt"></i>
-                    </div>
-                    <p class="cover-upload-title">点击上传或拖拽封面图至此</p>
-                    <p class="cover-upload-hint">推荐 16:9 横版高清图（支持 JPG / PNG / WebP）</p>
+                    <p class="cover-upload-title">选择或拖拽封面图</p>
+                    <p class="cover-upload-hint">推荐 16:9 横版图片</p>
                   </div>
                   <div v-else class="cover-hover-overlay">
-                    <i class="fas fa-camera"></i>
                     <span>更换封面</span>
                   </div>
                 </div>
@@ -319,23 +261,20 @@
               <!-- 文章标签 -->
               <section class="setting-card">
                 <div class="setting-header-row">
-                  <label for="tagInputField" class="setting-label">
-                    <i class="fas fa-tags"></i>
-                    文章标签
-                    <span class="optional-badge">可选 · 最多 5 个</span>
-                  </label>
+                  <label for="tagInputField" class="setting-label">标签</label>
+                  <span class="optional-badge">{{ articleForm.tags.length }}/5</span>
                 </div>
 
                 <div v-if="articleForm.tags.length > 0" class="tags-container">
                   <span v-for="tag in articleForm.tags" :key="tag" class="tag-pill">
-                    <span># {{ tag }}</span>
+                    <span>{{ tag }}</span>
                     <button
                       type="button"
                       class="tag-remove-btn"
                       :aria-label="`移除标签 ${tag}`"
                       @click="removeTag(tag)"
                     >
-                      <i class="fas fa-times"></i>
+                      ×
                     </button>
                   </span>
                 </div>
@@ -346,7 +285,7 @@
                     v-model="newTag"
                     type="text"
                     class="apple-input"
-                    placeholder="输入标签后按回车确认..."
+                    placeholder="输入标签后按回车添加"
                     maxlength="24"
                     @keydown.enter.prevent="handleTagEnter"
                   />
@@ -361,7 +300,6 @@
                 </div>
 
                 <div class="quick-tags-bar">
-                  <span class="quick-tags-label">常用标签：</span>
                   <button
                     v-for="preset in availableQuickTags"
                     :key="preset"
@@ -378,11 +316,7 @@
               <!-- 作品集 -->
               <section class="setting-card">
                 <div class="setting-header-row">
-                  <label for="portfolioSelect" class="setting-label">
-                    <i class="fas fa-layer-group"></i>
-                    收录到作品集
-                    <span class="optional-badge">可选</span>
-                  </label>
+                  <label for="portfolioSelect" class="setting-label">作品集</label>
                 </div>
 
                 <div class="portfolio-stack">
@@ -402,7 +336,7 @@
                         {{ portfolio.name }}
                       </option>
                     </select>
-                    <i class="fas fa-chevron-down select-chevron" aria-hidden="true"></i>
+                    <span class="select-chevron" aria-hidden="true">⌄</span>
                   </div>
 
                   <div class="tag-input-row">
@@ -412,7 +346,7 @@
                       v-model="newPortfolioName"
                       type="text"
                       class="apple-input"
-                      placeholder="或者新建一个作品集名称..."
+                      placeholder="新建作品集名称"
                       maxlength="40"
                       @keydown.enter.prevent="handlePortfolioEnter"
                     />
@@ -422,23 +356,19 @@
                       :disabled="!newPortfolioName.trim() || isCreatingPortfolio"
                       @click="createNewPortfolio"
                     >
-                      <span v-if="isCreatingPortfolio" class="spinner-inline"></span>
-                      <span v-else>新建</span>
+                      {{ isCreatingPortfolio ? '创建中' : '新建' }}
                     </button>
                   </div>
 
                   <div v-if="articleForm.portfolioId" class="selected-portfolio-chip">
-                    <div class="chip-info">
-                      <i class="fas fa-check-circle"></i>
-                      <span>已选作品集：<strong>{{ getSelectedPortfolioName() }}</strong></span>
-                    </div>
+                    <span>已选择：<strong>{{ getSelectedPortfolioName() }}</strong></span>
                     <button
                       type="button"
                       class="chip-clear-btn"
                       aria-label="取消选择作品集"
                       @click="clearPortfolio"
                     >
-                      <i class="fas fa-times"></i>
+                      ×
                     </button>
                   </div>
                 </div>
@@ -446,12 +376,6 @@
 
               <!-- 互动与发布选项 -->
               <section class="setting-card compact">
-                <div class="setting-header-row mb-2">
-                  <span class="setting-label">
-                    <i class="fas fa-sliders-h"></i>
-                    互动选项
-                  </span>
-                </div>
                 <label for="allowComments" class="brand-checkbox-label">
                   <input
                     id="allowComments"
@@ -459,33 +383,29 @@
                     type="checkbox"
                     class="brand-checkbox"
                   />
-                  <span class="checkbox-text">允许读者在文章下方发表评论与交流</span>
+                  <span class="checkbox-text">允许读者评论</span>
                 </label>
               </section>
             </div>
           </div>
 
           <div v-if="publishErrorMessage" class="modal-error-banner" role="alert">
-            <i class="fas fa-exclamation-triangle"></i>
-            <span>{{ publishErrorMessage }}</span>
+            {{ publishErrorMessage }}
           </div>
         </div>
 
         <footer class="publish-modal-footer">
-          <div class="footer-status-note">
-            <i class="fas fa-check-circle" :class="{ ready: canActuallyPublish }"></i>
-            <span>
-              {{
-                canActuallyPublish
-                  ? `已就绪，将发布《${articleForm.title.trim()}》`
-                  : '请先确保标题、正文与摘要均已填写'
-              }}
-            </span>
-          </div>
+          <span class="footer-status-note">
+            {{
+              canActuallyPublish
+                ? `准备发布《${articleForm.title.trim()}》`
+                : '请先填写标题、正文与摘要'
+            }}
+          </span>
 
           <div class="footer-btn-group">
             <button type="button" class="modal-cancel-btn" @click="closePublishModal">
-              返回修改
+              取消
             </button>
             <LiquidGlass
               tag="button"
@@ -498,8 +418,7 @@
               interactive
               :disabled="isPublishing"
             >
-              <i class="fas" :class="isPublishing ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>
-              <span>{{ isPublishing ? '提交中...' : isEditMode ? '确认更新' : '确认发布' }}</span>
+              <span>{{ isPublishing ? '发布中...' : isEditMode ? '确认更新' : '确认发布' }}</span>
             </LiquidGlass>
           </div>
         </footer>
@@ -617,7 +536,7 @@ const triggerAutoSave = () => {
   }
   if (autoSaveTimeout.value) clearTimeout(autoSaveTimeout.value)
   isSaving.value = true
-  autoSaveStatus.value = '有未保存的更改...'
+  autoSaveStatus.value = '有未保存的更改'
   autoSaveTimeout.value = setTimeout(() => {
     saveDraft()
   }, 3000)
@@ -631,7 +550,7 @@ const initEditor = async () => {
       },
       height: '100%',
       mode: 'ir',
-      placeholder: '在这里开始你的创作，支持标准 Markdown 语法与代码块...',
+      placeholder: '开始写作...',
       upload: {
         accept: 'image/*',
         max: 5 * 1024 * 1024,
@@ -667,7 +586,7 @@ const initEditor = async () => {
 const saveDraft = async () => {
   if (!articleForm.value.title.trim() && !articleForm.value.content.trim()) {
     isSaving.value = false
-    showNotification('请先输入标题或正文内容再保存草稿', 'info')
+    showNotification('请先输入标题或正文内容', 'info')
     return
   }
   if (isSaving.value) autoSaveStatus.value = '正在自动保存...'
@@ -687,7 +606,7 @@ const saveDraft = async () => {
     autoSaveStatus.value = `已保存 ${new Date().toLocaleTimeString()}`
   } catch (error) {
     autoSaveStatus.value = '自动保存失败'
-    showNotification('草稿保存失败，请检查网络连接', 'danger')
+    showNotification('草稿保存失败，请检查网络', 'danger')
   } finally {
     isSaving.value = false
   }
@@ -743,7 +662,7 @@ const confirmPublish = async () => {
     return
   }
   if (!articleForm.value.excerpt.trim()) {
-    publishErrorMessage.value = '请填写文章摘要后再发布，或点击「AI 生成摘要」自动提取'
+    publishErrorMessage.value = '请填写文章摘要后再发布'
     await nextTick()
     excerptTextareaRef.value?.focus()
     return
@@ -762,10 +681,10 @@ const confirmPublish = async () => {
 
     if (isEditMode.value) {
       await articleAPI.updateArticle(editingArticleId.value, payload)
-      showNotification('文章更新成功！', 'success')
+      showNotification('文章更新成功', 'success')
     } else {
       await articleAPI.publishArticle(payload)
-      showNotification('文章发布成功！', 'success')
+      showNotification('文章发布成功', 'success')
     }
     closePublishModal()
     router.push('/')
@@ -783,9 +702,9 @@ const generateAISummary = async () => {
     const response = await aiAPI.generateSummary(articleForm.value.content)
     articleForm.value.excerpt = response?.summary || ''
     publishErrorMessage.value = ''
-    showNotification('已自动生成文章摘要', 'success')
+    showNotification('已生成文章摘要', 'success')
   } catch (error) {
-    showNotification('AI 摘要生成失败，请手动输入或重试', 'danger')
+    showNotification('AI 摘要生成失败', 'danger')
   } finally {
     isGeneratingSummary.value = false
   }
@@ -886,7 +805,7 @@ const createNewPortfolio = async () => {
       showNotification(`已创建作品集「${newPortfolio.name || name}」`, 'success')
     }
   } catch (error) {
-    showNotification('创建作品集失败，请重试', 'danger')
+    showNotification('创建作品集失败', 'danger')
   } finally {
     isCreatingPortfolio.value = false
   }
@@ -920,7 +839,6 @@ const handleMarkdownImport = async (event) => {
   if (!file) return
 
   try {
-    showNotification('正在解析 Markdown 文件...', 'info')
     const text = await file.text()
     const parsed = matter(text)
     const { data: frontMatter, content: rawContent } = parsed
@@ -966,7 +884,7 @@ const handleMarkdownImport = async (event) => {
       updateWordCount()
     }
 
-    showNotification('Markdown 文件导入成功！', 'success')
+    showNotification('Markdown 导入成功', 'success')
   } catch (error) {
     console.error('导入Markdown失败:', error)
     showNotification('导入失败：' + error.message, 'danger')
@@ -1003,7 +921,7 @@ const loadArticleForEdit = async (articleSlug) => {
         editorInstance.setValue(articleForm.value.content)
         updateWordCount()
       }
-      showNotification('文章加载成功，可以开始编辑', 'success')
+      showNotification('文章已加载', 'success')
     } else {
       showNotification('文章数据为空', 'danger')
     }
@@ -1036,7 +954,7 @@ const loadDraftForEdit = async (draftId) => {
         editorInstance.setValue(articleForm.value.content)
         updateWordCount()
       }
-      showNotification('草稿加载成功，可以继续编辑', 'success')
+      showNotification('草稿已加载', 'success')
     } else {
       showNotification('草稿数据为空', 'danger')
     }
@@ -1090,8 +1008,8 @@ watch(
   padding: 90px 24px 24px;
   background-color: #fbfbfd;
   background-image:
-    radial-gradient(circle at 8% 10%, rgba(246, 185, 59, 0.1) 0%, transparent 40%),
-    radial-gradient(circle at 92% 85%, rgba(66, 153, 225, 0.08) 0%, transparent 42%);
+    radial-gradient(circle at 8% 10%, rgba(246, 185, 59, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 92% 85%, rgba(66, 153, 225, 0.06) 0%, transparent 42%);
   display: flex;
   flex-direction: column;
   color: #1d1d1f;
@@ -1106,15 +1024,15 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 16px;
+  padding: 9px 16px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.14);
-  font-size: 0.88rem;
-  font-weight: 600;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.12);
+  font-size: 0.86rem;
+  font-weight: 500;
 }
 
 .floating-toast.toast-success { color: #166534; }
@@ -1125,8 +1043,10 @@ watch(
   border: none;
   background: transparent;
   color: inherit;
-  opacity: 0.65;
+  opacity: 0.6;
   cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
   padding: 0 2px;
 }
 
@@ -1143,13 +1063,13 @@ watch(
 
 /* 主玻璃容器 */
 .unified-editor-container {
-  max-inline-size: 1380px;
+  max-inline-size: 1320px;
   inline-size: 100%;
   block-size: calc(100dvh - 114px);
   min-block-size: 600px;
   margin-inline: auto;
-  border-radius: 26px;
-  padding: 20px 26px 22px;
+  border-radius: 24px;
+  padding: 20px 28px 24px;
   display: flex;
   flex-direction: column;
   background: rgba(255, 255, 255, 0.78);
@@ -1157,8 +1077,8 @@ watch(
   -webkit-backdrop-filter: blur(28px) saturate(190%);
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    0 20px 50px -16px rgba(0, 0, 0, 0.08),
-    0 2px 8px rgba(0, 0, 0, 0.02),
+    0 20px 50px -18px rgba(0, 0, 0, 0.07),
+    0 1px 4px rgba(0, 0, 0, 0.02),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
@@ -1168,8 +1088,8 @@ watch(
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
-  padding-block-end: 16px;
+  gap: 16px;
+  padding-block-end: 14px;
   border-block-end: 1px solid rgba(0, 0, 0, 0.06);
   flex-shrink: 0;
 }
@@ -1182,29 +1102,16 @@ watch(
   min-inline-size: 0;
 }
 
-.title-icon-badge {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
-  background: linear-gradient(135deg, #f6b93b 0%, #e58e26 100%);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 1rem;
-  box-shadow: 0 8px 18px -4px rgba(246, 185, 59, 0.45);
-  flex-shrink: 0;
-}
-
 .header-title-input {
   flex: 1;
   min-inline-size: 0;
   border: none;
   background: transparent;
-  font-size: 1.4rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   color: #1d1d1f;
-  padding: 6px 0;
+  padding: 4px 0;
   outline: none;
 }
 
@@ -1224,7 +1131,7 @@ watch(
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -1232,10 +1139,10 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.045);
-  font-size: 0.78rem;
+  background: rgba(0, 0, 0, 0.04);
+  font-size: 0.76rem;
   font-weight: 500;
   color: #6e6e73;
 }
@@ -1246,32 +1153,30 @@ watch(
 }
 
 .auto-save-pill.saving {
-  background: rgba(246, 185, 59, 0.16);
+  background: rgba(246, 185, 59, 0.15);
   color: #9a6b12;
 }
 
 .auto-save-pill.failed {
-  background: rgba(255, 59, 48, 0.12);
+  background: rgba(255, 59, 48, 0.1);
   color: #b42318;
 }
 
 .studio-glass-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
-  font-size: 0.86rem;
-  font-weight: 600;
+  padding: 7px 16px;
+  font-size: 0.85rem;
+  font-weight: 500;
   color: #1d1d1f;
 }
 
 .studio-publish-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 20px;
-  font-size: 0.88rem;
-  font-weight: 700;
+  padding: 7px 20px;
+  font-size: 0.86rem;
+  font-weight: 600;
   color: #362503;
 }
 
@@ -1286,49 +1191,29 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 2px;
+  gap: 12px;
+  padding: 10px 2px;
   flex-shrink: 0;
 }
 
-.editor-meta-left,
+.editor-section-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #86868b;
+  letter-spacing: 0.01em;
+}
+
 .editor-meta-right {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.editor-section-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: #1d1d1f;
-}
-
-.editor-section-badge i {
-  color: #e58e26;
-}
-
-.editor-tip {
+  gap: 8px;
   font-size: 0.8rem;
   color: #86868b;
+  font-variant-numeric: tabular-nums;
 }
 
-.stat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 11px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.04);
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #515154;
-  font-variant-numeric: tabular-nums;
+.meta-dot {
+  opacity: 0.5;
 }
 
 /* Vditor 容器美化 */
@@ -1338,11 +1223,10 @@ watch(
   min-block-size: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.07);
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.02);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .vditor-surface {
@@ -1351,33 +1235,33 @@ watch(
 
 .content-editor-wrapper :deep(.vditor) {
   border: none;
-  border-radius: 18px;
-  --panel-background-color: rgba(255, 255, 255, 0.94);
-  --toolbar-background-color: rgba(248, 249, 251, 0.92);
-  --border-color: rgba(0, 0, 0, 0.06);
-  --hover-background-color: rgba(246, 185, 59, 0.14);
+  border-radius: 16px;
+  --panel-background-color: rgba(255, 255, 255, 0.96);
+  --toolbar-background-color: rgba(248, 249, 251, 0.9);
+  --border-color: rgba(0, 0, 0, 0.055);
+  --hover-background-color: rgba(246, 185, 59, 0.12);
   --second-color: #6e6e73;
 }
 
 .content-editor-wrapper :deep(.vditor-toolbar) {
   padding: 6px 14px !important;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-  background: rgba(249, 250, 252, 0.9);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.055);
+  background: rgba(249, 250, 252, 0.88);
 }
 
 .content-editor-wrapper :deep(.vditor-toolbar__item button) {
-  border-radius: 8px;
+  border-radius: 7px;
   transition: background-color 0.16s ease, color 0.16s ease;
 }
 
 .content-editor-wrapper :deep(.vditor-toolbar__item button:hover),
 .content-editor-wrapper :deep(.vditor-toolbar__item--current button) {
   color: #b4690e;
-  background-color: rgba(246, 185, 59, 0.16);
+  background-color: rgba(246, 185, 59, 0.14);
 }
 
 .content-editor-wrapper :deep(.vditor-ir pre.vditor-reset) {
-  padding: 24px 34px !important;
+  padding: 24px 32px !important;
   font-size: 1rem;
   line-height: 1.75;
   color: #1d1d1f;
@@ -1390,28 +1274,28 @@ watch(
   padding: 0;
   border: none;
   background: transparent;
-  max-inline-size: min(94vw, 980px);
-  inline-size: 980px;
+  max-inline-size: min(94vw, 920px);
+  inline-size: 920px;
   max-block-size: 90dvh;
   overflow: visible;
 }
 
 .publish-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.42);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .publish-modal-card {
   display: flex;
   flex-direction: column;
   max-block-size: 88dvh;
-  border-radius: 26px;
+  border-radius: 24px;
   background: rgba(252, 252, 254, 0.94);
   backdrop-filter: blur(28px) saturate(190%);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
   border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.26);
+  box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.24);
   overflow: hidden;
 }
 
@@ -1420,49 +1304,33 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 24px;
-  border-block-end: 1px solid rgba(0, 0, 0, 0.06);
+  padding: 20px 26px 16px;
+  border-block-end: 1px solid rgba(0, 0, 0, 0.055);
   background: rgba(255, 255, 255, 0.72);
-}
-
-.modal-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.modal-title-badge {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
-  background: linear-gradient(135deg, #f6b93b 0%, #e58e26 100%);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 1rem;
-  flex-shrink: 0;
 }
 
 .modal-heading {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 800;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: #1d1d1f;
 }
 
 .modal-subheading {
-  margin: 2px 0 0;
-  font-size: 0.8rem;
+  margin: 3px 0 0;
+  font-size: 0.82rem;
   color: #86868b;
 }
 
 .modal-close-btn {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border: none;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.055);
   color: #515154;
+  font-size: 0.88rem;
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -1477,7 +1345,7 @@ watch(
   flex: 1;
   min-block-size: 0;
   overflow-y: auto;
-  padding: 20px 24px;
+  padding: 20px 26px;
   overscroll-behavior: contain;
 }
 
@@ -1495,11 +1363,11 @@ watch(
 }
 
 .setting-card {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(0, 0, 0, 0.055);
+  border-radius: 16px;
   padding: 16px 18px;
-  box-shadow: 0 4px 16px -6px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.04);
 }
 
 .setting-card.compact {
@@ -1511,34 +1379,30 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-block-end: 12px;
+  margin-block-end: 10px;
 }
 
 .setting-label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.92rem;
-  font-weight: 700;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: #1d1d1f;
   margin: 0;
 }
 
-.setting-label i {
-  color: #d99b18;
-}
-
 .required-badge {
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: 0.7rem;
+  font-weight: 600;
   color: #b42318;
-  background: rgba(255, 59, 48, 0.1);
-  padding: 2px 8px;
+  background: rgba(255, 59, 48, 0.09);
+  padding: 2px 7px;
   border-radius: 999px;
 }
 
 .optional-badge {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 500;
   color: #86868b;
 }
@@ -1549,15 +1413,12 @@ watch(
 }
 
 .mini-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid rgba(0, 0, 0, 0.08);
   background: #fff;
   font-size: 0.76rem;
-  font-weight: 600;
+  font-weight: 500;
   color: #1d1d1f;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease;
@@ -1565,18 +1426,18 @@ watch(
 
 .mini-action-btn.ai {
   color: #9a6b12;
-  border-color: rgba(246, 185, 59, 0.45);
-  background: rgba(246, 185, 59, 0.12);
+  border-color: rgba(246, 185, 59, 0.42);
+  background: rgba(246, 185, 59, 0.1);
 }
 
 .mini-action-btn.ai:hover:not(:disabled) {
-  background: rgba(246, 185, 59, 0.22);
+  background: rgba(246, 185, 59, 0.2);
 }
 
 .mini-action-btn.danger {
   color: #b42318;
-  border-color: rgba(255, 59, 48, 0.25);
-  background: rgba(255, 59, 48, 0.06);
+  border-color: rgba(255, 59, 48, 0.22);
+  background: rgba(255, 59, 48, 0.05);
 }
 
 .mini-action-btn:disabled {
@@ -1589,11 +1450,11 @@ watch(
 .apple-select {
   inline-size: 100%;
   border: 1px solid rgba(0, 0, 0, 0.1);
-  border-radius: 12px;
+  border-radius: 10px;
   background: #fff;
-  padding: 10px 12px;
+  padding: 9px 12px;
   font: inherit;
-  font-size: max(1rem, 0.92rem);
+  font-size: max(1rem, 0.9rem);
   color: #1d1d1f;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
@@ -1609,12 +1470,12 @@ watch(
 .apple-select:focus-visible {
   outline: none;
   border-color: #e58e26;
-  box-shadow: 0 0 0 3px rgba(246, 185, 59, 0.2);
+  box-shadow: 0 0 0 3px rgba(246, 185, 59, 0.18);
 }
 
 .apple-textarea.invalid {
   border-color: #d70015;
-  box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.14);
+  box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.12);
 }
 
 .field-footer {
@@ -1623,7 +1484,7 @@ watch(
   justify-content: space-between;
   gap: 8px;
   margin-block-start: 8px;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
 }
 
 .field-hint-text {
@@ -1632,10 +1493,7 @@ watch(
 
 .field-error-text {
   color: #d70015;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  font-weight: 500;
 }
 
 .char-counter {
@@ -1654,23 +1512,23 @@ watch(
   position: relative;
   inline-size: 100%;
   aspect-ratio: 16 / 9;
-  max-block-size: 175px;
-  border-radius: 14px;
-  border: 2px dashed rgba(0, 0, 0, 0.12);
-  background-color: rgba(246, 185, 59, 0.04);
+  max-block-size: 170px;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(0, 0, 0, 0.14);
+  background-color: rgba(0, 0, 0, 0.015);
   background-size: cover;
   background-position: center;
   display: grid;
   place-items: center;
   cursor: pointer;
   overflow: hidden;
-  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .cover-dropzone:hover,
 .cover-dropzone.dragging {
   border-color: #e58e26;
-  background-color: rgba(246, 185, 59, 0.1);
+  background-color: rgba(246, 185, 59, 0.06);
 }
 
 .cover-dropzone:focus-visible {
@@ -1688,20 +1546,8 @@ watch(
   padding: 16px;
 }
 
-.cover-upload-icon {
-  width: 44px;
-  height: 44px;
-  margin: 0 auto 8px;
-  border-radius: 50%;
-  background: rgba(246, 185, 59, 0.16);
-  color: #d99b18;
-  display: grid;
-  place-items: center;
-  font-size: 1.2rem;
-}
-
 .cover-upload-title {
-  margin: 0 0 2px;
+  margin: 0 0 4px;
   font-size: 0.86rem;
   font-weight: 600;
   color: #1d1d1f;
@@ -1709,20 +1555,17 @@ watch(
 
 .cover-upload-hint {
   margin: 0;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: #86868b;
 }
 
 .cover-hover-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(15, 23, 42, 0.42);
   color: #fff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  display: grid;
+  place-items: center;
   font-size: 0.86rem;
   font-weight: 600;
   opacity: 0;
@@ -1737,7 +1580,7 @@ watch(
 .tags-container {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
   margin-block-end: 10px;
 }
 
@@ -1747,21 +1590,22 @@ watch(
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(246, 185, 59, 0.18);
-  border: 1px solid rgba(246, 185, 59, 0.35);
+  background: rgba(246, 185, 59, 0.16);
+  border: 1px solid rgba(246, 185, 59, 0.3);
   color: #5c3d04;
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tag-remove-btn {
   border: none;
   background: transparent;
   color: inherit;
-  opacity: 0.7;
+  opacity: 0.65;
   padding: 0;
   cursor: pointer;
-  font-size: 0.74rem;
+  font-size: 0.9rem;
+  line-height: 1;
 }
 
 .tag-input-row {
@@ -1771,53 +1615,47 @@ watch(
 
 .inline-add-btn {
   flex-shrink: 0;
-  padding: 0 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(246, 185, 59, 0.45);
-  background: rgba(246, 185, 59, 0.14);
-  color: #7c5106;
+  padding: 0 15px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.035);
+  color: #1d1d1f;
   font-size: 0.84rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition: background-color 0.16s ease;
 }
 
 .inline-add-btn:hover:not(:disabled) {
-  background: rgba(246, 185, 59, 0.24);
+  background: rgba(0, 0, 0, 0.07);
 }
 
 .inline-add-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .quick-tags-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 6px;
   margin-block-start: 10px;
 }
 
-.quick-tags-label {
-  font-size: 0.74rem;
-  color: #86868b;
-}
-
 .quick-tag-chip {
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(0, 0, 0, 0.025);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  background: rgba(0, 0, 0, 0.02);
   color: #515154;
   border-radius: 999px;
-  padding: 2px 9px;
+  padding: 3px 10px;
   font-size: 0.74rem;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .quick-tag-chip:hover:not(:disabled) {
-  border-color: rgba(246, 185, 59, 0.5);
-  background: rgba(246, 185, 59, 0.12);
+  border-color: rgba(246, 185, 59, 0.45);
+  background: rgba(246, 185, 59, 0.1);
   color: #7c5106;
 }
 
@@ -1834,17 +1672,17 @@ watch(
 
 .apple-select {
   appearance: none;
-  padding-inline-end: 36px;
+  padding-inline-end: 34px;
   cursor: pointer;
 }
 
 .select-chevron {
   position: absolute;
   inset-inline-end: 13px;
-  top: 50%;
+  top: 46%;
   transform: translateY(-50%);
   color: #86868b;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   pointer-events: none;
 }
 
@@ -1853,24 +1691,20 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 12px;
-  border-radius: 12px;
-  background: rgba(52, 199, 89, 0.1);
-  border: 1px solid rgba(52, 199, 89, 0.25);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(52, 199, 89, 0.09);
+  border: 1px solid rgba(52, 199, 89, 0.22);
   color: #166534;
   font-size: 0.82rem;
-}
-
-.chip-info {
-  display: flex;
-  align-items: center;
-  gap: 7px;
 }
 
 .chip-clear-btn {
   border: none;
   background: transparent;
   color: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -1881,13 +1715,13 @@ watch(
   gap: 10px;
   cursor: pointer;
   font-size: 0.88rem;
-  color: #3a3a3c;
-  min-block-size: 36px;
+  color: #1d1d1f;
+  min-block-size: 32px;
 }
 
 .brand-checkbox {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   accent-color: #c27803;
   cursor: pointer;
 }
@@ -1912,9 +1746,9 @@ watch(
     inset-inline-start: 0;
     top: 50%;
     transform: translateY(-50%);
-    width: 18px;
-    height: 18px;
-    border: 2px solid #86868b;
+    width: 17px;
+    height: 17px;
+    border: 1.5px solid #86868b;
     border-radius: 5px;
     background: #fff;
   }
@@ -1931,7 +1765,7 @@ watch(
     top: 50%;
     transform: translateY(-50%);
     color: #fff;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
   }
 }
@@ -1939,15 +1773,12 @@ watch(
 .modal-error-banner {
   margin-block-start: 14px;
   padding: 10px 14px;
-  border-radius: 12px;
-  background: rgba(255, 59, 48, 0.1);
-  border: 1px solid rgba(255, 59, 48, 0.25);
+  border-radius: 10px;
+  background: rgba(255, 59, 48, 0.09);
+  border: 1px solid rgba(255, 59, 48, 0.22);
   color: #b42318;
-  font-size: 0.85rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 500;
 }
 
 .publish-modal-footer {
@@ -1956,25 +1787,14 @@ watch(
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 16px 24px;
-  border-block-start: 1px solid rgba(0, 0, 0, 0.06);
+  padding: 16px 26px;
+  border-block-start: 1px solid rgba(0, 0, 0, 0.055);
   background: rgba(255, 255, 255, 0.78);
 }
 
 .footer-status-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   font-size: 0.82rem;
-  color: #6e6e73;
-}
-
-.footer-status-note i {
-  color: #aeaeb2;
-}
-
-.footer-status-note i.ready {
-  color: #34c759;
+  color: #86868b;
 }
 
 .footer-btn-group {
@@ -1984,13 +1804,13 @@ watch(
 }
 
 .modal-cancel-btn {
-  padding: 8px 18px;
+  padding: 7px 18px;
   border-radius: 999px;
   border: 1px solid rgba(0, 0, 0, 0.1);
   background: #fff;
-  color: #3a3a3c;
-  font-size: 0.86rem;
-  font-weight: 600;
+  color: #1d1d1f;
+  font-size: 0.85rem;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -2000,8 +1820,8 @@ watch(
 
 .spinner-inline {
   display: inline-block;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   border: 2px solid rgba(246, 185, 59, 0.25);
   border-radius: 50%;
   border-top-color: #d99b18;
@@ -2050,10 +1870,6 @@ watch(
 
   .settings-grid {
     grid-template-columns: 1fr;
-  }
-
-  .editor-tip {
-    display: none;
   }
 }
 </style>
