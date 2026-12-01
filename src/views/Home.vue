@@ -827,8 +827,8 @@ onBeforeUnmount(() => {
 .carousel-content-wrapper {
   position: absolute;
   bottom: 50px;
-  left: 60px;
-  right: 60px;
+  left: 84px;
+  right: 84px;
   max-width: 750px;
   z-index: 3;
   pointer-events: none;
@@ -984,7 +984,7 @@ onBeforeUnmount(() => {
   z-index: 10;
   background: none;
   border: none;
-  padding: 20px;
+  padding: 8px;
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.4s ease;
@@ -994,8 +994,8 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 
-.carousel-control.prev { left: 24px; }
-.carousel-control.next { right: 24px; }
+.carousel-control.prev { left: 16px; }
+.carousel-control.next { right: 16px; }
 
 .control-icon-wrapper {
   width: 46px;
