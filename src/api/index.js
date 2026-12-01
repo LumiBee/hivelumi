@@ -12,6 +12,7 @@ export { tagAPI } from './tag'
 export { favoriteAPI } from './favorite'
 export { aiAPI } from './ai'
 export { commentAPI } from './comment'
+export { messageAPI } from './message'
 
 // 导入所有API模块
 import { authAPI } from './auth'
@@ -22,6 +23,7 @@ import { tagAPI } from './tag'
 import { favoriteAPI } from './favorite'
 import { aiAPI } from './ai'
 import { commentAPI } from './comment'
+import { messageAPI } from './message'
 
 // 默认导出所有API（用于统一导入）
 export default {
@@ -33,4 +35,5 @@ export default {
   favorite: favoriteAPI,
   ai: aiAPI,
   comment: commentAPI,
+  message: messageAPI,
 }
