@@ -520,6 +520,7 @@ renderer.code = (code, language) => {
 }
 
 let activeStreamController = null
+let streamEpoch = 0
 let notificationTimer = null
 
 const authStore = useAuthStore()
@@ -680,6 +681,7 @@ const clearConversation = () => {
 }
 
 const stopGeneration = () => {
+  streamEpoch++
   if (activeStreamController) {
     activeStreamController.abort()
     activeStreamController = null
@@ -1026,10 +1028,21 @@ const callJavaGuiderAPI = async (message, conversationId) => {
 }
 
 const callManusAPI = async (message) => {
-  const response = await aiAPI.manusChat(message)
+  const myEpoch = ++streamEpoch
+  activeStreamController?.abort()
+  activeStreamController = new AbortController()
+
+  let response
+  try {
+    response = await aiAPI.manusChat(message, activeStreamController.signal)
+  } catch (error) {
+    if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
+    throw error
+  }
   if (!response.ok) {
     throw new Error('API调用失败')
   }
+  if (myEpoch !== streamEpoch) return
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -1044,65 +1057,77 @@ const callManusAPI = async (message) => {
     timestamp: new Date()
   }) - 1
 
-  const typeWriter = async (text) => {
-    for (let i = 0; i < text.length; i++) {
-      if (!isLoading.value || !messages.value[msgIdx]) return
-      aiResponse += text[i]
-      messages.value[msgIdx].content = aiResponse
-      await scrollToBottom()
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    }
+  const appendChunk = async (text) => {
+    if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
+    aiResponse += text
+    messages.value[msgIdx].content = aiResponse
+    await scrollToBottom()
   }
 
   try {
     let streamDone = false
-    while (!streamDone) {
+    while (!streamDone && myEpoch === streamEpoch) {
       const { done, value } = await reader.read()
       if (done) {
         streamDone = true
         break
       }
+      if (myEpoch !== streamEpoch) break
 
       accumulatedData += decoder.decode(value, { stream: true })
       const lines = accumulatedData.split('\n')
       accumulatedData = lines.pop() || ''
 
-      for (const line of lines) {
+      for (const rawLine of lines) {
+        if (myEpoch !== streamEpoch) break
+        const line = rawLine.replace(/\r$/, '')
         if (line.startsWith('data:')) {
           const data = line.slice(5)
-          if (data && data !== '[DONE]') {
-            const processedData = processManusResponse(data)
-            if (processedData) {
-              await typeWriter(processedData)
-            }
+          if (data === '[DONE]') continue
+          if (data === '') {
+            await appendChunk('\n')
+            continue
+          }
+          const processedData = processManusResponse(data)
+          if (processedData) {
+            await appendChunk(processedData + '\n')
           }
         } else if (line.startsWith('message ')) {
           const data = line.slice(8)
           const processedData = processManusResponse(data)
           if (processedData) {
-            await typeWriter(processedData)
+            await appendChunk(processedData + '\n')
           }
         }
       }
     }
 
-    if (accumulatedData.trim()) {
+    if (myEpoch === streamEpoch && accumulatedData.trim()) {
       const lines = accumulatedData.split('\n')
-      for (const line of lines) {
+      for (const rawLine of lines) {
+        const line = rawLine.replace(/\r$/, '')
         if (line.startsWith('data:')) {
           const data = line.slice(5)
           if (data && data !== '[DONE]') {
             const processedData = processManusResponse(data)
             if (processedData) {
-              await typeWriter(processedData)
+              await appendChunk(processedData)
             }
           }
         }
       }
     }
+  } catch (error) {
+    if (error?.name !== 'AbortError' && myEpoch === streamEpoch) {
+      throw error
+    }
   } finally {
-    reader.releaseLock()
-    if (messages.value[msgIdx]) {
+    try {
+      reader.releaseLock()
+    } catch {
+      // ignore lock release error after abort
+    }
+    if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
     }
   }

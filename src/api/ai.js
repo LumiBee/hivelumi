@@ -101,23 +101,24 @@ export const aiAPI = {
     }
   },
 
-  // Manus对话
-  manusChat: async (message) => {
+  // Manus对话（支持 AbortSignal 防止切换助手时流式串台）
+  manusChat: async (message, signal) => {
     try {
-      // 使用统一的API基础URL配置
       const baseURL = request.defaults.baseURL
       const url = `${baseURL}/ai/manus/chat?message=${encodeURIComponent(message)}`
 
       const token = tokenManager.getToken()
       const headers = {
-        'Content-Type': 'application/json'
+        'Accept': 'text/event-stream',
+        'Cache-Control': 'no-cache'
       }
       if (token) headers['Authorization'] = `Bearer ${token}`
 
       const response = await fetch(url, {
         method: 'GET',
         headers: headers,
-        credentials: 'include'
+        credentials: 'include',
+        signal
       })
 
       if (!response.ok) {
@@ -125,7 +126,9 @@ export const aiAPI = {
       }
       return response
     } catch (error) {
-      console.error('Manus对话失败:', error)
+      if (error?.name !== 'AbortError') {
+        console.error('Manus对话失败:', error)
+      }
       throw error
     }
   },
