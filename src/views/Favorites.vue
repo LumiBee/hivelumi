@@ -611,14 +611,14 @@ const initBookAnimation = () => {
 @import '/css/favorites.css';
 
 .favorites-page {
-  background: #ffffff;
+  background: transparent;
   min-height: 100vh;
 }
 
 /* ===== Hero Section ===== */
 .hero-section {
   padding: 3rem 0;
-  background: white;
+  background: transparent;
   text-align: center;
   position: relative;
 }

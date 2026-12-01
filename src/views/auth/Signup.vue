@@ -291,11 +291,7 @@ watch(confirmPassword, () => {
   padding: 70px 1rem 2rem; /* 增加顶部内边距以避开导航栏 */
   margin-top: 0; /* 覆盖默认 margin */
   position: relative;
-  background-color: #fbfbfd;
-  background-image: 
-    radial-gradient(circle at 10% 20%, rgba(246, 185, 59, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 90% 80%, rgba(66, 153, 225, 0.08) 0%, transparent 40%),
-    var(--noise-pattern, url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.05'/%3E%3C/svg%3E"));
+  background: transparent;
   overflow: hidden; /* 禁止页面滚动 */
 }
 

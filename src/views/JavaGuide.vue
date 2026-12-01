@@ -531,7 +531,7 @@ watch(messages, () => {
 <style scoped>
 .java-guide-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+  background: transparent;
   display: flex;
   flex-direction: column;
 }

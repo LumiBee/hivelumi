@@ -43,9 +43,9 @@ const isSpecialLayout = computed(() => {
          route.path === '/signup';
 });
 
-// Footer 显示逻辑：发布页、登录页、注册页不显示
+// Footer 显示逻辑：沉浸式工作台与登录注册页不显示
 const shouldShowFooter = computed(() => {
-  const noFooterRoutes = ['/publish', '/login', '/signup'];
+  const noFooterRoutes = ['/publish', '/ai-chat', '/messages', '/login', '/signup'];
   return !noFooterRoutes.includes(route.path);
 });
 
@@ -72,11 +72,13 @@ onMounted(async () => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: transparent;
 }
 
 .main-content {
   flex: 1;
   padding-top: 0; /* 移除顶部间距，让轮播图紧贴导航栏 */
+  background: transparent;
 }
 
 /* 全局样式重置 */
@@ -89,12 +91,20 @@ html, body {
   padding: 0;
   overflow-x: hidden; /* Prevent horizontal scroll globally */
   width: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Roboto',
+    'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #f8f9fa;
+  color: #1d1d1f;
+  background-color: #eef2f8;
+  background-image:
+    radial-gradient(62% 52% at 10% 12%, rgba(246, 185, 59, 0.3) 0%, transparent 65%),
+    radial-gradient(56% 52% at 88% 16%, rgba(96, 165, 250, 0.28) 0%, transparent 65%),
+    radial-gradient(54% 52% at 76% 88%, rgba(251, 146, 60, 0.2) 0%, transparent 65%),
+    radial-gradient(48% 45% at 18% 86%, rgba(56, 189, 248, 0.18) 0%, transparent 65%),
+    linear-gradient(160deg, #f6f8fc 0%, #eef2f8 55%, #f5f2eb 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
 }
 
 /* 链接样式 */

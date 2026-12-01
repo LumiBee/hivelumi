@@ -512,7 +512,7 @@ onMounted(async () => {
 <style scoped>
 .settings-page {
   min-height: 100vh;
-  background: #f5f5f7; /* Apple 浅灰背景 */
+  background: transparent;
   padding: 30px 0 4rem 0;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
 }

@@ -191,14 +191,14 @@ onMounted(() => {
 <style scoped>
 /* ===== 整体布局 ===== */
 .portfolio-page {
-  background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+  background: transparent;
   min-height: 100vh;
 }
 
 /* ===== Hero Section ===== */
 .hero-section {
   padding: 3rem 0;
-  background: white;
+  background: transparent;
   text-align: center;
   position: relative;
 }

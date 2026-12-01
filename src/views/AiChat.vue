@@ -1137,14 +1137,8 @@ watch(messages, () => {
 .ai-chat-page {
   position: relative;
   min-block-size: calc(100dvh - 67px);
-  padding: 22px 24px 28px;
-  background-color: #eef2f8;
-  background-image:
-    radial-gradient(62% 52% at 10% 12% var(--in-oklab, ), rgba(246, 185, 59, 0.3) 0%, transparent 65%),
-    radial-gradient(56% 52% at 88% 16% var(--in-oklab, ), rgba(96, 165, 250, 0.28) 0%, transparent 65%),
-    radial-gradient(54% 52% at 76% 88% var(--in-oklab, ), rgba(251, 146, 60, 0.2) 0%, transparent 65%),
-    radial-gradient(48% 45% at 18% 86% var(--in-oklab, ), rgba(56, 189, 248, 0.18) 0%, transparent 65%),
-    linear-gradient(160deg var(--in-oklab, ), #f6f8fc 0%, #eef2f8 55%, #f5f2eb 100%);
+  padding: 16px 24px 20px;
+  background: transparent;
   color: #1d1d1f;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
   display: flex;
@@ -1201,9 +1195,10 @@ watch(messages, () => {
 .ai-studio-shell {
   position: relative;
   isolation: isolate;
-  max-inline-size: 1280px;
+  max-inline-size: min(1760px, calc(100vw - 48px));
   inline-size: 100%;
-  block-size: clamp(560px, calc(100dvh - 118px), 860px);
+  block-size: calc(100dvh - 103px);
+  min-block-size: 560px;
   margin-inline: auto;
   border-radius: 28px;
   display: flex;
@@ -1251,7 +1246,7 @@ watch(messages, () => {
 
 /* 左侧毛玻璃侧边栏 */
 .chat-sidebar {
-  width: 286px;
+  width: 312px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -1887,7 +1882,7 @@ watch(messages, () => {
 
 /* 消息流 */
 .message-stream {
-  max-inline-size: 860px;
+  max-inline-size: 1080px;
   margin-inline: auto;
   display: flex;
   flex-direction: column;
@@ -1920,7 +1915,7 @@ watch(messages, () => {
 .message-column {
   display: flex;
   flex-direction: column;
-  max-inline-size: min(78%, 680px);
+  max-inline-size: min(76%, 780px);
   min-inline-size: 0;
 }
 
@@ -2163,7 +2158,7 @@ watch(messages, () => {
 }
 
 .composer-shell {
-  max-inline-size: 860px;
+  max-inline-size: 1080px;
   margin-inline: auto;
   display: flex;
   align-items: flex-end;
@@ -2256,7 +2251,7 @@ watch(messages, () => {
 }
 
 .composer-footer {
-  max-inline-size: 860px;
+  max-inline-size: 1080px;
   margin: 8px auto 0;
   padding-inline: 6px;
   display: flex;

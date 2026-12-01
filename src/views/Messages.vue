@@ -646,19 +646,14 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .messages-page {
-  min-block-size: calc(100dvh - 72px);
-  padding: 28px 20px 36px;
-  background-color: #eef2f8;
-  background-image:
-    radial-gradient(60% 50% at 10% 14% var(--in-oklab, ), rgba(246, 185, 59, 0.32) 0%, transparent 65%),
-    radial-gradient(54% 50% at 88% 18% var(--in-oklab, ), rgba(96, 165, 250, 0.25) 0%, transparent 65%),
-    radial-gradient(55% 52% at 74% 88% var(--in-oklab, ), rgba(251, 146, 60, 0.2) 0%, transparent 65%),
-    linear-gradient(160deg var(--in-oklab, ), #f6f8fc 0%, #eef2f8 55%, #f5f2eb 100%);
+  min-block-size: calc(100dvh - 67px);
+  padding: 18px 24px 20px;
+  background: transparent;
   color: #1d1d1f;
 }
 
 .messages-container {
-  max-inline-size: 1220px;
+  max-inline-size: min(1760px, calc(100vw - 48px));
   margin-inline: auto;
 }
 
@@ -667,7 +662,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-block-end: 20px;
+  margin-block-end: 14px;
 }
 
 .header-title-group {
@@ -720,9 +715,9 @@ onBeforeUnmount(() => {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: 336px 1fr;
-  block-size: clamp(540px, calc(100dvh - 196px), 780px);
-  min-block-size: 0;
+  grid-template-columns: 368px 1fr;
+  block-size: calc(100dvh - 166px);
+  min-block-size: 540px;
   border-radius: 28px;
   background: linear-gradient(
     155deg var(--in-oklab, ),
@@ -1210,7 +1205,7 @@ onBeforeUnmount(() => {
 }
 
 .message-bubble-wrap {
-  max-inline-size: min(70%, 560px);
+  max-inline-size: min(72%, 680px);
   display: flex;
   flex-direction: column;
 }

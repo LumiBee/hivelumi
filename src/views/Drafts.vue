@@ -173,7 +173,7 @@ onMounted(() => {
 <style scoped>
 .drafts-page {
   padding: 4rem 2rem;
-  background-color: #fcfcfc; /* 极简白背景 */
+  background-color: transparent;
   min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
 }

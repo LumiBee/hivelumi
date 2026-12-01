@@ -297,13 +297,13 @@ onUnmounted(() => {
 /* 页面基础样式 */
 .search-page {
   min-height: 100vh;
-  background: white;
+  background: transparent;
 }
 
 /* Hero Section */
 .hero-section {
   padding: 5rem 0 3rem;
-  background: white;
+  background: transparent;
   text-align: center;
   position: relative;
   margin-top: 70px; /* 为navbar留出空间 */

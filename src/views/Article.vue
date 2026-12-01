@@ -590,7 +590,7 @@ watch(() => route.params.slug, (newSlug) => {
   --hive-gold-glow: rgba(246, 185, 59, 0.3);
   
   font-family: 'echo', Georgia, -apple-system, 'Nimbus Roman No9 L', 'PingFang SC', 'Hiragino Sans GB', 'Noto Serif SC', 'Microsoft Yahei', 'WenQuanYi Micro Hei', 'ST Heiti', sans-serif;
-  background-color: var(--argon-bg);
+  background-color: transparent;
   color: var(--argon-text);
   min-height: 100vh;
   padding-bottom: 120px;

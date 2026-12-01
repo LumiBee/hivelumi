@@ -1020,13 +1020,7 @@ watch(
   overflow-x: hidden;
   min-block-size: 100dvh;
   padding: 90px 24px 24px;
-  background-color: #eef2f8;
-  background-image:
-    radial-gradient(62% 52% at 10% 12% var(--in-oklab, ), rgba(246, 185, 59, 0.34) 0%, transparent 65%),
-    radial-gradient(56% 52% at 88% 18% var(--in-oklab, ), rgba(96, 165, 250, 0.28) 0%, transparent 65%),
-    radial-gradient(58% 55% at 72% 88% var(--in-oklab, ), rgba(251, 146, 60, 0.22) 0%, transparent 65%),
-    radial-gradient(48% 45% at 22% 86% var(--in-oklab, ), rgba(56, 189, 248, 0.2) 0%, transparent 65%),
-    linear-gradient(160deg var(--in-oklab, ), #f6f8fc 0%, #eef2f8 55%, #f5f2eb 100%);
+  background: transparent;
   display: flex;
   flex-direction: column;
   color: #1d1d1f;

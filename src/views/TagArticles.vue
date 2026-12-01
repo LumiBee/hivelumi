@@ -409,7 +409,7 @@ const handleClickOutside = (event) => {
 <style scoped>
 /* ===== 整体布局 ===== */
 .tag-articles-page {
-  background-color: #f8f9fa;
+  background-color: transparent;
   min-height: 100vh;
   padding-top: 70px; /* 为固定导航栏预留空间 */
 }
@@ -417,10 +417,12 @@ const handleClickOutside = (event) => {
 /* ===== Hero Section ===== */
 .hero-section {
   padding: 3rem 0 2rem;
-  background-color: #fff;
+  background-color: rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   position: relative;
   text-align: center;
-  border-bottom: 1px solid #eaeaea;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.65);
 }
 
 .hero-content {

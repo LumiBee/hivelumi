@@ -878,15 +878,10 @@ onMounted(() => {
   --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.1);
   
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background-color: var(--apple-bg);
+  background: transparent;
   color: var(--apple-text);
   min-height: 100vh;
   padding-bottom: 80px;
-  
-  /* Background Texture */
-  background-image: 
-    radial-gradient(circle at 10% 20%, rgba(246, 185, 59, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 90% 80%, rgba(66, 153, 225, 0.08) 0%, transparent 40%);
 }
 
 /* === Glass Panel Utility === */

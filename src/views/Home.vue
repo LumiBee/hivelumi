@@ -680,11 +680,7 @@ onBeforeUnmount(() => {
 }
 
 .home-page {
-  background-color: #fbfbfd;
-  background-image: 
-    radial-gradient(circle at 5% 15%, rgba(246, 185, 59, 0.07) 0%, transparent 40%),
-    radial-gradient(circle at 95% 85%, rgba(66, 153, 225, 0.05) 0%, transparent 40%),
-    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.6) 0%, transparent 100%);
+  background: transparent;
   min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", sans-serif;
   color: var(--apple-text);
