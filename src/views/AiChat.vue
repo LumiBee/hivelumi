@@ -343,12 +343,17 @@
                   <div
                     v-if="message.content"
                     class="message-markdown"
+                    :class="{ 'is-streaming': message.isTyping }"
                     v-html="formatMessage(message.content)"
                   ></div>
-                  <div v-if="message.isTyping && !message.content" class="typing-indicator" aria-label="正在输入">
-                    <span></span>
-                    <span></span>
-                    <span></span>
+                  <div v-if="message.isTyping && !message.content" class="typing-status-row" aria-label="正在生成">
+                    <div class="typing-indicator">
+                      <span></span>
+                      <span></span>
+                      <span></span>
+                    </div>
+                    <span class="typing-stage-text">{{ waitingStageText }}</span>
+                    <span v-if="waitingSeconds > 0" class="typing-elapsed">{{ waitingSeconds }}s</span>
                   </div>
 
                   <!-- RAG 引用溯源折叠抽屉 -->
@@ -522,6 +527,8 @@ renderer.code = (code, language) => {
 let activeStreamController = null
 let streamEpoch = 0
 let notificationTimer = null
+let waitingTimer = null
+const waitingSeconds = ref(0)
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -680,8 +687,36 @@ const clearConversation = () => {
   messages.value = []
 }
 
+const waitingStageText = computed(() => {
+  const type = getCurrentAssistant().type
+  if (type === 'rag') {
+    return ragMode.value === 'advanced' ? '正在改写查询并执行 RRF 混合检索...' : '正在检索知识库相关片段...'
+  }
+  if (type === 'java') {
+    return '正在思考并组织技术解答...'
+  }
+  return '正在思考并生成回复...'
+})
+
+const startWaitingTimer = () => {
+  stopWaitingTimer()
+  waitingSeconds.value = 0
+  waitingTimer = setInterval(() => {
+    waitingSeconds.value += 1
+  }, 1000)
+}
+
+const stopWaitingTimer = () => {
+  if (waitingTimer) {
+    clearInterval(waitingTimer)
+    waitingTimer = null
+  }
+  waitingSeconds.value = 0
+}
+
 const stopGeneration = () => {
   streamEpoch++
+  stopWaitingTimer()
   if (activeStreamController) {
     activeStreamController.abort()
     activeStreamController = null
@@ -799,6 +834,7 @@ const sendMessage = async () => {
 
   try {
     isLoading.value = true
+    startWaitingTimer()
     const assistant = getCurrentAssistant()
     await callAiAPI(assistant, currentInput)
   } catch (error) {
@@ -815,6 +851,7 @@ const sendMessage = async () => {
       }
     }
   } finally {
+    stopWaitingTimer()
     isLoading.value = false
     const last = messages.value[messages.value.length - 1]
     if (last && last.isTyping) {
@@ -1058,10 +1095,14 @@ const callManusAPI = async (message) => {
   }) - 1
 
   const appendChunk = async (text) => {
-    if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
-    aiResponse += text
-    messages.value[msgIdx].content = aiResponse
-    await scrollToBottom()
+    const step = 3
+    for (let i = 0; i < text.length; i += step) {
+      if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
+      aiResponse += text.slice(i, i + step)
+      messages.value[msgIdx].content = aiResponse
+      await scrollToBottom()
+      await new Promise((resolve) => setTimeout(resolve, 12))
+    }
   }
 
   try {
@@ -1348,6 +1389,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  stopWaitingTimer()
   activeStreamController?.abort()
   activeStreamController = null
   if (notificationTimer) {
@@ -2350,6 +2392,46 @@ watch(messages, () => {
 .message-markdown :deep(th) {
   background: rgba(0, 0, 0, 0.035);
   font-weight: 600;
+}
+
+/* 流式输出打字机光标 */
+.message-markdown.is-streaming::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-inline-start: 3px;
+  vertical-align: -0.14em;
+  border-radius: 999px;
+  background: #1d1d1f;
+  animation: apple-cursor-blink 0.9s steps(1, end) infinite;
+}
+
+@keyframes apple-cursor-blink {
+  0%, 49% { opacity: 0.9; }
+  50%, 100% { opacity: 0; }
+}
+
+/* 思考状态反馈行 */
+.typing-status-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 2px;
+}
+
+.typing-stage-text {
+  font-size: 0.83rem;
+  color: #6e6e73;
+}
+
+.typing-elapsed {
+  font-size: 0.74rem;
+  color: #86868b;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.045);
 }
 
 /* 思考三点动画 */
