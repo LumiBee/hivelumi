@@ -1,8 +1,13 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { authAPI } from '@/api/auth'
 import { userAPI } from '@/api/user'
-import { getSafeUserFromStorage, setSafeUserToStorage, debugId } from '@/utils/bigint-helper'
+import {
+  getSafeUserFromStorage,
+  setSafeUserToStorage,
+  clearSafeUserStorage,
+  debugId
+} from '@/utils/bigint-helper'
 import tokenManager from '@/utils/token-manager'
 
 // 本地存储键名
@@ -25,20 +30,20 @@ export const useAuthStore = defineStore('auth', () => {
   // 使用Session认证，通过Cookie自动管理认证状态
 
   // 方法
-  const setUser = (userData) => {
-    // 调试用户ID
+  const setUser = (userData, remember = sessionStorage.getItem('temp_session') !== 'true') => {
     if (userData && userData.id) {
       debugId(userData.id, '用户ID');
     }
 
-    user.value = userData
+    // 不将敏感 token 字段写入通用用户信息存储，令牌统一由 tokenManager 管理
+    const sanitizedUser = userData ? (({ token: _t, ...rest }) => rest)(userData) : null;
+    user.value = sanitizedUser
     error.value = null
 
-    // 将用户信息保存到本地存储，实现页面刷新后的登录状态保持
-    if (userData) {
-      setSafeUserToStorage(userData, AUTH_USER_KEY)
+    if (sanitizedUser) {
+      setSafeUserToStorage(sanitizedUser, AUTH_USER_KEY, remember)
     } else {
-      localStorage.removeItem(AUTH_USER_KEY)
+      clearSafeUserStorage(AUTH_USER_KEY)
     }
   }
 
@@ -57,9 +62,8 @@ export const useAuthStore = defineStore('auth', () => {
   // 使用Session认证，通过Cookie自动管理认证状态
   // Session认证由后端自动管理，前端只需要保持用户状态即可
 
-  // 检查认证状态
+  // 检查认证状态（同步校验 token 有效性）
   const checkAuthStatus = async () => {
-    // 如果已经在检查中，避免重复调用
     if (isLoading.value) {
       return user.value !== null
     }
@@ -68,29 +72,26 @@ export const useAuthStore = defineStore('auth', () => {
       setLoading(true)
       clearError()
 
-      // 检查是否有用户信息在内存中
-      if (user.value) {
-        // 用户信息已存在，直接返回
-        return true
-      }
-
-      // 注意：由于后端没有实现user/current接口，这里不再尝试调用
-      // 用户信息只能通过登录时获取
-
-      // 没有用户信息，返回false
-      return false
-    } catch (err) {
-      console.error('检查认证状态失败:', err)
-
-      // 如果是401错误，说明用户未登录，这是正常的
-      if (err.status === 401) {
-        user.value = null
-        localStorage.removeItem(AUTH_USER_KEY)
+      const token = tokenManager.getToken()
+      if (!token) {
+        if (user.value) {
+          setUser(null)
+        }
         return false
       }
 
-      // 其他错误，清除用户信息
-      user.value = null
+      const expiry = tokenManager.getTokenExpiry(token)
+      if (expiry && expiry <= Date.now()) {
+        tokenManager.removeToken()
+        setUser(null)
+        return false
+      }
+
+      return user.value !== null
+    } catch (err) {
+      console.error('检查认证状态失败:', err)
+      tokenManager.removeToken()
+      setUser(null)
       return false
     } finally {
       setLoading(false)
@@ -122,31 +123,19 @@ export const useAuthStore = defineStore('auth', () => {
 
           // 直接使用响应中的用户信息
           if (response.user) {
-            // 将JWT Token添加到用户信息中
-            const userWithToken = {
-              ...response.user,
-              token: response.token
-            }
+            const remember = Boolean(credentials.rememberMe)
 
-            // 【全 JWT 模式】显式保存 Token
-            // 根据 rememberMe 决定存储位置 (localStorage vs sessionStorage)
             if (response.token) {
-              tokenManager.setToken(response.token, credentials.rememberMe)
+              tokenManager.setToken(response.token, remember)
             }
 
-            // 保存用户信息到store和localStorage
-            setUser(userWithToken)
-
-            // 如果不是记住我，则设置会话结束时清除标志
-            if (!credentials.rememberMe) {
-              // 设置sessionStorage标记，表示这是一个临时会话登录
+            if (!remember) {
               sessionStorage.setItem('temp_session', 'true')
-              console.log('临时会话登录，页面关闭后将清除登录状态')
             } else {
-              // 如果是记住我，则移除临时会话标记
               sessionStorage.removeItem('temp_session')
-              console.log('记住我登录，登录状态将被保留')
             }
+
+            setUser(response.user, remember)
 
             return true
           } else {
@@ -260,16 +249,14 @@ export const useAuthStore = defineStore('auth', () => {
   const logout = async () => {
     try {
       setLoading(true)
-
-      const response = await authAPI.logout()
-
+      await authAPI.logout()
     } catch (err) {
       console.error('登出失败:', err)
     } finally {
       setUser(null);
-      // 【全 JWT 模式】显式移除 Token
       tokenManager.removeToken();
       sessionStorage.removeItem('authChecked');
+      sessionStorage.removeItem('temp_session');
       setLoading(false);
     }
   }
@@ -279,10 +266,9 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const response = await userAPI.getUserProfile();
       setUser(response.data);
-
     } catch (error) {
       console.error('fetchUser 失败:', error);
-      logout();
+      await logout();
       throw error;
     }
   }

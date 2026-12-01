@@ -6,7 +6,6 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { SpeedInsights } from '@vercel/speed-insights/vue'
 
 const isLoaded = ref(false)
 const loadError = ref(null)

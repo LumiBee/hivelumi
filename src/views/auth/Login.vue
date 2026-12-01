@@ -14,6 +14,13 @@
         <p class="subtitle">登录您的 Hive 账户</p>
       </div>
 
+      <div v-if="showSuccessMessage && successMessage" class="alert alert-success py-2 small" role="status" aria-live="polite">
+        {{ successMessage }}
+      </div>
+      <div v-if="errorMessage" class="alert alert-danger py-2 small" role="alert" aria-live="polite">
+        {{ errorMessage }}
+      </div>
+
       <!-- 登录表单 -->
       <form @submit.prevent="handleLogin" class="auth-form">
         <div class="form-group">

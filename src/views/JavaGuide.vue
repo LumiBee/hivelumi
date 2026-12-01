@@ -215,7 +215,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { useRouter } from 'vue-router'
 import { aiAPI } from '@/api'
@@ -437,9 +437,13 @@ const callJavaGuiderAPI = async (message) => {
   messages.value.push(aiMessage)
 
   try {
-    while (true) {
+    let streamDone = false
+    while (!streamDone) {
       const { done, value } = await reader.read()
-      if (done) break
+      if (done) {
+        streamDone = true
+        break
+      }
 
       const chunk = decoder.decode(value, { stream: true })
       const lines = chunk.split('\n')

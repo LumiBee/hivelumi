@@ -262,17 +262,17 @@ const handleSignup = async () => {
 }
 
 // 监听密码变化，实时验证确认密码
-watch(() => signupForm.value.password, () => {
-  if (signupForm.value.confirmPassword && fieldErrors.value.confirmPassword) {
-    if (signupForm.value.password === signupForm.value.confirmPassword) {
+watch(password, () => {
+  if (confirmPassword.value && fieldErrors.value.confirmPassword) {
+    if (password.value === confirmPassword.value) {
       delete fieldErrors.value.confirmPassword
     }
   }
 })
 
-watch(() => signupForm.value.confirmPassword, () => {
-  if (signupForm.value.password && signupForm.value.confirmPassword) {
-    if (signupForm.value.password !== signupForm.value.confirmPassword) {
+watch(confirmPassword, () => {
+  if (password.value && confirmPassword.value) {
+    if (password.value !== confirmPassword.value) {
       fieldErrors.value.confirmPassword = '两次输入的密码不一致'
     } else {
       delete fieldErrors.value.confirmPassword

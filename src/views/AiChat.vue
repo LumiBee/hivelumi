@@ -194,20 +194,35 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import tokenManager from '@/utils/token-manager'
 
-// 获取API基础URL
 const getApiBaseUrl = () => {
-  if (import.meta.env.DEV) {
+  let envApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL
+  if (envApiUrl) {
+    if (!envApiUrl.includes('/api')) {
+      envApiUrl = `${envApiUrl.replace(/\/$/, '')}/api`
+    }
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:' && envApiUrl.startsWith('http://')) {
+      envApiUrl = envApiUrl.replace('http://', 'https://')
+    }
+    return envApiUrl
+  }
+  if (import.meta.env.DEV || import.meta.env.MODE === 'preview') {
     return '/api'
   }
-  return import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'https://api.hivelumi.com/api'
+  return 'https://api.hivelumi.com/api'
 }
+
+const escapeHtml = (str) => String(str)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
 
 // 配置marked
 marked.setOptions({
   breaks: true, // 支持换行
   gfm: true, // 支持GitHub风格的Markdown
-  tables: true, // 支持表格
-  sanitize: false // 允许HTML标签
+  tables: true // 支持表格
 })
 
 // 自定义渲染器以实现Mac终端风格代码块
@@ -215,7 +230,8 @@ const renderer = new marked.Renderer()
 
 // Mac Window Code Block
 renderer.code = (code, language) => {
-  const validLang = language || 'plaintext'
+  const validLang = escapeHtml(language || 'plaintext')
+  const safeCode = escapeHtml(code || '')
   return `
     <div class="mac-window">
       <div class="mac-header">
@@ -227,11 +243,13 @@ renderer.code = (code, language) => {
         <span class="mac-title">${validLang}</span>
       </div>
       <div class="mac-body">
-        <pre><code class="hljs language-${validLang}">${code}</code></pre>
+        <pre><code class="hljs language-${validLang}">${safeCode}</code></pre>
       </div>
     </div>
   `
 }
+
+let activeStreamController = null
 
 
 const authStore = useAuthStore()
@@ -461,17 +479,13 @@ const sendMessage = async () => {
 
 const callAiAPI = async (assistant, message) => {
   const conversationId = `conv_${Date.now()}`
-  
-  try {
-    if (assistant.type === 'java') {
-      await callJavaGuiderAPI(message, conversationId)
-    } else if (assistant.type === 'general') {
-      await callManusAPI(message)
-    } else if (assistant.type === 'rag') {
-      await callRagAPI(message)
-    }
-  } catch (error) {
-    throw error
+
+  if (assistant.type === 'java') {
+    await callJavaGuiderAPI(message, conversationId)
+  } else if (assistant.type === 'general') {
+    await callManusAPI(message)
+  } else if (assistant.type === 'rag') {
+    await callRagAPI(message)
   }
 }
 
@@ -492,10 +506,13 @@ const callRagAPI = async (message) => {
       headers['Authorization'] = `Bearer ${token}`
     }
 
+    activeStreamController?.abort()
+    activeStreamController = new AbortController()
     const response = await fetch(url, {
       method: 'GET',
       headers: headers,
-      credentials: 'include'
+      credentials: 'include',
+      signal: activeStreamController.signal
     })
     
     if (!response.ok) {
@@ -519,10 +536,14 @@ const callRagAPI = async (message) => {
     const decoder = new TextDecoder()
     let accumulatedData = ''
     
-    while (true) {
+    let streamDone = false
+    while (!streamDone) {
       const { done, value } = await reader.read()
-      
-      if (done) break
+
+      if (done) {
+        streamDone = true
+        break
+      }
       
       // 解码数据块
       const chunk = decoder.decode(value, { stream: true })
@@ -583,10 +604,13 @@ const callJavaGuiderAPI = async (message, conversationId) => {
       headers['Authorization'] = `Bearer ${token}`
     }
 
+    activeStreamController?.abort()
+    activeStreamController = new AbortController()
     const response = await fetch(url, {
       method: 'GET',
       headers: headers,
-      credentials: 'include'
+      credentials: 'include',
+      signal: activeStreamController.signal
     })
     
     if (!response.ok) {
@@ -610,10 +634,14 @@ const callJavaGuiderAPI = async (message, conversationId) => {
     const decoder = new TextDecoder()
     let accumulatedData = ''
     
-    while (true) {
+    let streamDone = false
+    while (!streamDone) {
       const { done, value } = await reader.read()
-      
-      if (done) break
+
+      if (done) {
+        streamDone = true
+        break
+      }
       
       // 解码数据块
       const chunk = decoder.decode(value, { stream: true })
@@ -713,7 +741,6 @@ const callManusAPI = async (message) => {
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let aiResponse = ''
-  let pendingText = ''
   let accumulatedData = ''
 
   // 移除思考中的消息
@@ -738,9 +765,13 @@ const callManusAPI = async (message) => {
   }
 
   try {
-    while (true) {
+    let streamDone = false
+    while (!streamDone) {
       const { done, value } = await reader.read()
-      if (done) break
+      if (done) {
+        streamDone = true
+        break
+      }
 
       const chunk = decoder.decode(value, { stream: true })
       accumulatedData += chunk
@@ -946,6 +977,7 @@ const formatSearchResult = (searchData) => {
             const obj = JSON.parse(objStr)
             results.push(obj)
           } catch (e2) {
+            console.debug('忽略无法解析的搜索片段:', e2)
           }
         }
       }
@@ -1226,6 +1258,8 @@ const forceApplyTitleStyles = () => {
 
 // 组件卸载
 onUnmounted(() => {
+  activeStreamController?.abort()
+  activeStreamController = null
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
 })
 

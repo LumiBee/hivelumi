@@ -1,7 +1,9 @@
 import axios from 'axios'
 import { useAuthStore } from '@/store/auth'
-import { getSafeUserFromStorage } from '@/utils/bigint-helper'
+import { clearSafeUserStorage } from '@/utils/bigint-helper'
 import tokenManager from '@/utils/token-manager'
+
+let isHandling401 = false
 
 // 获取API基础URL（带混合内容防护）
 const getApiBaseUrl = () => {
@@ -59,20 +61,14 @@ const request = axios.create({
   retryDelay: 1000 // 重试间隔（毫秒）
 })
 
-// 统一请求拦截器：优先使用 tokenManager 中的有效 JWT，其次回退到存储的用户 token
+// 统一请求拦截器：从 tokenManager 读取当前会话或持久化 JWT
 request.interceptors.request.use(
   config => {
-    const storedUser = getSafeUserFromStorage()
-    const token = tokenManager.getToken() || (storedUser && storedUser.token)
+    const token = tokenManager.getToken()
 
     if (token) {
       config.headers = config.headers || {}
       config.headers['Authorization'] = `Bearer ${token}`
-    } else if (storedUser) {
-      if (typeof window !== 'undefined' && !sessionStorage.getItem('__warn_no_token_once')) {
-        console.warn('[Auth] 用户存在但缺少 token，将尝试 Cookie 模式。')
-        sessionStorage.setItem('__warn_no_token_once', '1')
-      }
     }
 
     return config
@@ -121,7 +117,7 @@ request.interceptors.response.use(
           console.error('认证失败：', data)
 
           // 对于登录请求，我们不重定向，而是在页面上显示错误信息
-          if (error.config.url.includes('/login')) {
+          if (error.config?.url?.includes('/login')) {
             return Promise.reject({
               status,
               message: '用户名或密码错误',
@@ -129,53 +125,49 @@ request.interceptors.response.use(
             })
           }
 
-          // 对于其他请求，处理 token 过期
-          try {
-            const authStore = useAuthStore()
-
-            // 只要收到401，无论当前状态如何，都清除登录信息
-            if (authStore.isAuthenticated) {
-              console.warn('检测到 token 过期，正在清除用户状态...')
-
-              // 显示用户友好的过期提示
-              if (window.$toast) {
-                window.$toast.warning('登录已过期，请重新登录')
-              } else {
-                console.warn('登录已过期，请重新登录')
-              }
-
-              // 完整清除登录状态（包括token）
-              await authStore.logout()
-
-              // 立即跳转到登录页，保存当前路径以便登录后返回
-              setTimeout(() => {
-                if (window.$router) {
-                  const currentPath = window.$router.currentRoute.value.fullPath
-                  window.$router.push({
-                    path: '/login',
-                    query: currentPath !== '/' && currentPath !== '/login'
-                      ? { redirect: currentPath }
-                      : {}
-                  })
-                } else {
-                  // 备用方案：直接跳转
-                  window.location.href = '/login'
-                }
-              }, 1500) // 稍微延迟让用户看到提示
-            }
-          } catch (logoutError) {
-            console.error('清除用户信息失败:', logoutError)
-            // 即使出错也要确保清除本地存储
+          // 并发 401 防重入锁，避免重复登出和重复跳转
+          if (!isHandling401) {
+            isHandling401 = true
             try {
-              localStorage.removeItem('hive_auth_user')
+              const authStore = useAuthStore()
+
+              if (authStore.isAuthenticated || tokenManager.getToken()) {
+                console.warn('检测到 token 过期，正在清除用户状态...')
+
+                if (window.$toast) {
+                  window.$toast.warning('登录已过期，请重新登录')
+                }
+
+                await authStore.logout()
+
+                setTimeout(async () => {
+                  try {
+                    const { default: appRouter } = await import('@/router')
+                    const currentPath = appRouter.currentRoute.value.fullPath
+                    if (currentPath !== '/login') {
+                      await appRouter.push({
+                        path: '/login',
+                        query: currentPath !== '/' ? { redirect: currentPath } : {}
+                      })
+                    }
+                  } catch (navErr) {
+                    window.location.href = '/login'
+                  } finally {
+                    isHandling401 = false
+                  }
+                }, 1500)
+              } else {
+                isHandling401 = false
+              }
+            } catch (logoutError) {
+              console.error('清除用户信息失败:', logoutError)
+              clearSafeUserStorage()
               tokenManager.removeToken()
-            } catch (e) {
-              console.error('强制清除本地存储失败:', e)
+              setTimeout(() => {
+                isHandling401 = false
+                window.location.href = '/login'
+              }, 1500)
             }
-            // 强制跳转到登录页
-            setTimeout(() => {
-              window.location.href = '/login'
-            }, 1500)
           }
           break
         case 403:

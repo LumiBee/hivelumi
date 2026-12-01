@@ -6,7 +6,6 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { Analytics } from '@vercel/analytics/vue'
 
 const isLoaded = ref(false)
 const loadError = ref(null)

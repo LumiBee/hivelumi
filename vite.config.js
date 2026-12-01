@@ -8,9 +8,9 @@ export default defineConfig(({ mode }) => {
     // 优先使用环境变量中的API地址
     const envApiUrl = process.env.VITE_API_URL
     if (envApiUrl) {
-      // 如果环境变量包含完整URL，提取基础URL
+      // 如果环境变量包含完整URL，仅移除末尾的 /api
       if (envApiUrl.includes('/api')) {
-        return envApiUrl.replace('/api', '')
+        return envApiUrl.replace(/\/api\/?$/, '')
       }
       return envApiUrl
     }
@@ -111,13 +111,10 @@ export default defineConfig(({ mode }) => {
         compress: {
           drop_console: true,
           drop_debugger: true,
-          pure_funcs: ['console.log', 'console.info', 'console.debug', 'console.warn'],
+          pure_funcs: ['console.log', 'console.info', 'console.debug'],
           passes: 2,
           dead_code: true,
           unused: true
-        },
-        mangle: {
-          toplevel: true
         }
       },
       // 确保正确的MIME类型

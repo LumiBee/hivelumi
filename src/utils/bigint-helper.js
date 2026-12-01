@@ -28,15 +28,25 @@ export function ensureBigIntAsString(id) {
 }
 
 /**
+ * 在 JSON.parse 前将未加引号的 16 位以上大整数替换为字符串，防止 IEEE-754 精度丢失。
+ * 匹配位于字段值位置的裸整数（跳过已加引号的字符串）。
+ */
+function quoteLargeIntegersInJson(jsonString) {
+  return jsonString.replace(
+    /"(?:\\.|[^"\\])*"|\b(\d{16,})\b/g,
+    (match, largeInt) => (largeInt ? `"${largeInt}"` : match)
+  );
+}
+
+/**
  * 安全地解析JSON，确保大整数ID不被精度丢失
  * @param {string} jsonString - JSON字符串
  * @returns {object} 解析后的对象
  */
 export function safeJsonParse(jsonString) {
   try {
-    // 使用自定义的reviver函数来处理大整数
-    return JSON.parse(jsonString, (key, value) => {
-      // 检查是否是可能的用户ID字段
+    const normalizedJson = quoteLargeIntegersInJson(String(jsonString));
+    return JSON.parse(normalizedJson, (key, value) => {
       if (key === 'id' || key === 'userId' || key === 'followerId' || key === 'targetUserId') {
         return ensureBigIntAsString(value);
       }
@@ -69,37 +79,49 @@ export function safeJsonStringify(obj) {
 }
 
 /**
- * 从localStorage安全地获取用户信息
- * @param {string} key - localStorage键名
+ * 从存储中安全地获取用户信息（支持 localStorage 与 sessionStorage 临时会话）
+ * @param {string} key - 存储键名
  * @returns {object|null} 用户信息对象
  */
 export function getSafeUserFromStorage(key = 'hive_auth_user') {
   try {
-    const stored = localStorage.getItem(key);
+    const stored = localStorage.getItem(key) || sessionStorage.getItem(key);
     if (!stored) {
       return null;
     }
     return safeJsonParse(stored);
   } catch (error) {
-    console.error('从localStorage获取用户信息失败:', error);
+    console.error('获取用户信息失败:', error);
     return null;
   }
 }
 
 /**
- * 安全地将用户信息保存到localStorage
+ * 安全地将用户信息保存到存储中
  * @param {object} userData - 用户信息对象
- * @param {string} key - localStorage键名
+ * @param {string} key - 存储键名
+ * @param {boolean} remember - 是否持久化到 localStorage
  */
-export function setSafeUserToStorage(userData, key = 'hive_auth_user') {
+export function setSafeUserToStorage(userData, key = 'hive_auth_user', remember = true) {
   try {
     const safeData = safeJsonStringify(userData);
     if (safeData) {
-      localStorage.setItem(key, safeData);
+      if (remember) {
+        localStorage.setItem(key, safeData);
+        sessionStorage.removeItem(key);
+      } else {
+        sessionStorage.setItem(key, safeData);
+        localStorage.removeItem(key);
+      }
     }
   } catch (error) {
-    console.error('保存用户信息到localStorage失败:', error);
+    console.error('保存用户信息失败:', error);
   }
+}
+
+export function clearSafeUserStorage(key = 'hive_auth_user') {
+  localStorage.removeItem(key);
+  sessionStorage.removeItem(key);
 }
 
 /**
@@ -123,9 +145,6 @@ export function isBigInt(id) {
  * @param {number|string} id - 要调试的ID
  * @param {string} label - 标签
  */
-export function debugId(id, label = 'ID') {
-  const stringId = ensureBigIntAsString(id);
-  const isBig = isBigInt(id);
-
-  return stringId;
+export function debugId(id) {
+  return ensureBigIntAsString(id);
 }

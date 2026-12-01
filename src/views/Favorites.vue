@@ -248,6 +248,7 @@
 
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue'
+import { Modal } from 'bootstrap'
 import { favoriteAPI } from '@/api/favorite'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
@@ -324,8 +325,11 @@ const displayedFavorites = computed(() => {
 watch(showCreateFolderModal, (newVal) => {
   if (newVal) {
     setTimeout(() => {
-      const modal = new bootstrap.Modal(document.getElementById('createFolderModal'))
-      modal.show()
+      const modalEl = document.getElementById('createFolderModal')
+      if (modalEl) {
+        const modal = Modal.getOrCreateInstance(modalEl)
+        modal.show()
+      }
     }, 100)
   }
 })
@@ -546,8 +550,9 @@ const createOrUpdateFolder = async () => {
     newFolderName.value = ''
     
     // 关闭弹窗
-    const modal = bootstrap.Modal.getInstance(document.getElementById('createFolderModal'))
-    modal.hide()
+    const modalEl = document.getElementById('createFolderModal')
+    const modal = modalEl ? Modal.getInstance(modalEl) : null
+    modal?.hide()
     
     // 显示成功提示
     const successMsg = isEditing.value ? '收藏夹更新成功' : '收藏夹创建成功'

@@ -90,6 +90,12 @@ const handleMouseMove = (e) => {
   mouseY.value = e.clientY - rect.top;
 };
 
+const handleMouseLeave = () => {
+  // 移出时将光斑平滑移出视野
+  mouseX.value = -500;
+  mouseY.value = -500;
+};
+
 const scrollToTop = () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
@@ -98,11 +104,7 @@ onMounted(() => {
   const footer = footerRef.value;
   if (footer) {
     footer.addEventListener('mousemove', handleMouseMove);
-    footer.addEventListener('mouseleave', () => {
-      // 移出时将光斑平滑移出视野
-      mouseX.value = -500;
-      mouseY.value = -500;
-    });
+    footer.addEventListener('mouseleave', handleMouseLeave);
   }
 });
 
@@ -110,6 +112,7 @@ onUnmounted(() => {
   const footer = footerRef.value;
   if (footer) {
     footer.removeEventListener('mousemove', handleMouseMove);
+    footer.removeEventListener('mouseleave', handleMouseLeave);
   }
 });
 </script>

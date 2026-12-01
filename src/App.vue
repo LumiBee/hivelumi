@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { onMounted, computed, onUnmounted, ref } from 'vue'
+import { onMounted, computed } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { useRoute } from 'vue-router'
 import Navbar from '@/components/layout/Navbar.vue'
@@ -34,9 +34,6 @@ import SafeAnalytics from '@/components/SafeAnalytics.vue'
 
 const authStore = useAuthStore()
 const route = useRoute()
-
-// Token 监控相关
-let stopTokenMonitoring = null
 
 // 判断当前是否为特殊布局页面（如文章页、发布页、登录注册页）
 const isSpecialLayout = computed(() => {
@@ -64,13 +61,6 @@ onMounted(async () => {
     }
   } catch (error) {
     console.error('检查认证状态失败:', error)
-  }
-})
-
-onUnmounted(() => {
-  // 清理 token 监控
-  if (stopTokenMonitoring) {
-    stopTokenMonitoring()
   }
 })
 
