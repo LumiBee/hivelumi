@@ -53,48 +53,32 @@
             <span>{{ autoSaveStatus }}</span>
           </span>
 
-          <LiquidGlass
-            tag="button"
+          <button
             type="button"
-            class="studio-glass-btn"
-            tone="light"
-            :border-radius="999"
-            :blur="12"
-            :displacement-scale="10"
-            interactive
+            class="apple-toolbar-btn apple-btn-quiet"
             @click="triggerMarkdownImport"
           >
-            <span>导入 Markdown</span>
-          </LiquidGlass>
+            导入 Markdown
+          </button>
 
-          <LiquidGlass
-            tag="button"
+          <span class="toolbar-divider" aria-hidden="true"></span>
+
+          <button
             type="button"
-            class="studio-glass-btn"
-            tone="light"
-            :border-radius="999"
-            :blur="12"
-            :displacement-scale="10"
-            interactive
+            class="apple-toolbar-btn apple-btn-secondary"
             :disabled="isSaving"
             @click="saveDraft"
           >
-            <span>{{ isSaving ? '保存中...' : '保存草稿' }}</span>
-          </LiquidGlass>
+            {{ isSaving ? '保存中...' : '保存草稿' }}
+          </button>
 
-          <LiquidGlass
-            tag="button"
+          <button
             type="button"
-            class="studio-publish-btn"
-            tone="gold"
-            :border-radius="999"
-            :blur="14"
-            :displacement-scale="14"
-            interactive
+            class="apple-toolbar-btn apple-btn-primary"
             @click="openPublishModal"
           >
-            <span>{{ isEditMode ? '更新文章' : '发布文章' }}</span>
-          </LiquidGlass>
+            {{ isEditMode ? '更新文章' : '发布文章' }}
+          </button>
         </div>
       </header>
 
@@ -404,22 +388,20 @@
           </span>
 
           <div class="footer-btn-group">
-            <button type="button" class="modal-cancel-btn" @click="closePublishModal">
+            <button
+              type="button"
+              class="apple-toolbar-btn apple-btn-secondary"
+              @click="closePublishModal"
+            >
               取消
             </button>
-            <LiquidGlass
-              tag="button"
+            <button
               type="submit"
-              class="studio-publish-btn"
-              tone="gold"
-              :border-radius="999"
-              :blur="14"
-              :displacement-scale="14"
-              interactive
+              class="apple-toolbar-btn apple-btn-primary"
               :disabled="isPublishing"
             >
-              <span>{{ isPublishing ? '发布中...' : isEditMode ? '确认更新' : '确认发布' }}</span>
-            </LiquidGlass>
+              {{ isPublishing ? '发布中...' : isEditMode ? '确认更新' : '确认发布' }}
+            </button>
           </div>
         </footer>
       </form>
@@ -439,7 +421,6 @@ import { useAuthStore } from '@/store/auth'
 import { articleAPI } from '@/api/article'
 import { portfolioAPI } from '@/api/portfolio'
 import { aiAPI } from '@/api/ai'
-import LiquidGlass from '@/components/LiquidGlass.vue'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
 import matter from 'gray-matter'
@@ -1222,28 +1203,113 @@ watch(
   color: #b42318;
 }
 
-.studio-glass-btn {
+.toolbar-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(0, 0, 0, 0.09);
+  margin-inline: 2px;
+  flex-shrink: 0;
+}
+
+.apple-toolbar-btn {
+  appearance: none;
   display: inline-flex;
   align-items: center;
-  padding: 7px 16px;
-  font-size: 0.85rem;
+  justify-content: center;
+  height: 34px;
+  border-radius: 999px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  font-size: 0.84rem;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.16s ease,
+    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.apple-toolbar-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.apple-toolbar-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.28);
+}
+
+.apple-toolbar-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Tier 1：安静工具按钮（导入 Markdown） */
+.apple-btn-quiet {
+  padding: 0 13px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #515154;
   font-weight: 500;
+}
+
+.apple-btn-quiet:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.055);
   color: #1d1d1f;
 }
 
-.studio-publish-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 7px 20px;
-  font-size: 0.86rem;
-  font-weight: 600;
-  color: #362503;
+/* Tier 2：毛玻璃次级胶囊（保存草稿 / 取消） */
+.apple-btn-secondary {
+  padding: 0 15px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  color: #1d1d1f;
+  font-weight: 500;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 4px 12px -4px rgba(15, 23, 42, 0.08);
 }
 
-.studio-glass-btn:disabled,
-.studio-publish-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.apple-btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 2px 6px rgba(0, 0, 0, 0.06),
+    0 6px 16px -6px rgba(15, 23, 42, 0.12);
+}
+
+/* Tier 3：Apple 高对比度主行动胶囊（发布文章 / 确认发布） */
+.apple-btn-primary {
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, #2d2d30 0%, #1d1d1f 100%);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.14),
+    0 8px 20px -6px rgba(29, 29, 31, 0.42);
+}
+
+.apple-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #3a3a3d 0%, #262629 100%);
+  transform: translateY(-0.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 3px 8px rgba(0, 0, 0, 0.16),
+    0 10px 24px -6px rgba(29, 29, 31, 0.48);
+}
+
+.apple-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 /* 元信息条 */
@@ -1959,20 +2025,6 @@ watch(
   gap: 10px;
 }
 
-.modal-cancel-btn {
-  padding: 7px 18px;
-  border-radius: 999px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  background: #fff;
-  color: #1d1d1f;
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.modal-cancel-btn:hover {
-  background: #f5f5f7;
-}
 
 .spinner-inline {
   display: inline-block;
