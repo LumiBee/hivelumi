@@ -178,18 +178,31 @@ router.beforeEach(async (to, from, next) => {
 
         const payload = JSON.parse(jsonPayload)
 
-        // 构造并恢复用户状态
-        authStore.setUser({
-          id: payload.userId || payload.sub,
-          name: payload.username,
-          avatarUrl: payload.avatarUrl || '', // Token中可能不包含头像，给个默认空值
-          token: token
-        })
+        // 校验 Token 是否已过期，避免页面显示“伪登录”而所有接口 401
+        if (payload.exp && payload.exp * 1000 <= Date.now()) {
+          console.warn('本地 JWT 已过期，自动清理登录状态')
+          tokenManager.removeToken()
+          localStorage.removeItem('hive_auth_user')
+          authStore.setUser(null)
+        } else {
+          // 构造并恢复用户状态
+          authStore.setUser({
+            id: payload.userId || payload.sub,
+            name: payload.username,
+            avatarUrl: payload.avatarUrl || '', // Token中可能不包含头像，给个默认空值
+            token: token
+          })
+        }
+      } else {
+        tokenManager.removeToken()
+        localStorage.removeItem('hive_auth_user')
+        authStore.setUser(null)
       }
     } catch (e) {
       console.warn('路由守卫中 Token 解析失败，将执行清理:', e)
       // Token 格式不对或已损坏，清理掉以免死循环
       tokenManager.removeToken()
+      localStorage.removeItem('hive_auth_user')
       authStore.setUser(null)
     }
   }

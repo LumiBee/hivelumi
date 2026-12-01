@@ -59,35 +59,18 @@ const request = axios.create({
   retryDelay: 1000 // 重试间隔（毫秒）
 })
 
+// 统一请求拦截器：优先使用 tokenManager 中的有效 JWT，其次回退到存储的用户 token
 request.interceptors.request.use(
   config => {
-    // 从 tokenManager 获取 token
-    const token = tokenManager.getToken(); //
-    if (token) {
-      // 如果 token 存在，则添加到 Authorization 请求头
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  error => {
-    // 对请求错误做些什么
-    return Promise.reject(error);
-  }
-);
-
-// 请求拦截器
-request.interceptors.request.use(
-  config => {
-    // 从本地存储中获取用户信息，如果存在则添加JWT认证头
     const storedUser = getSafeUserFromStorage()
+    const token = tokenManager.getToken() || (storedUser && storedUser.token)
 
-    if (storedUser && storedUser.token) {
-      config.headers['Authorization'] = `Bearer ${storedUser.token}`
-    }
-    // 如果标记为已登录但没有token，则打印一次提示，便于线上排查
-    else if (storedUser && !storedUser.token) {
+    if (token) {
+      config.headers = config.headers || {}
+      config.headers['Authorization'] = `Bearer ${token}`
+    } else if (storedUser) {
       if (typeof window !== 'undefined' && !sessionStorage.getItem('__warn_no_token_once')) {
-        console.warn('[Auth] 用户存在但缺少 token，已启用 withCredentials 走 Cookie 模式。若后端不使用 Cookie，请确保登录响应返回 token 字段。')
+        console.warn('[Auth] 用户存在但缺少 token，将尝试 Cookie 模式。')
         sessionStorage.setItem('__warn_no_token_once', '1')
       }
     }
@@ -109,27 +92,19 @@ request.interceptors.response.use(
   async error => {
     console.error('响应错误：', error)
 
-    // 实现请求重试逻辑
-    const config = error.config;
+    const config = error.config
+    const statusCode = error.response?.status
 
-    // 如果配置了重试，且未设置重试计数器，则初始化计数器
-    if (config && config.retry && !config._retryCount) {
-      config._retryCount = 0;
-    }
-
-    // 检查是否可以重试
-    if (config && config.retry && config._retryCount < config.retry) {
-      config._retryCount++;
-
-      console.log(`请求重试中 (${config._retryCount}/${config.retry}): ${config.url}`);
-
-      // 创建新的Promise来处理重试延迟
-      return new Promise(resolve => {
-        setTimeout(() => {
-          console.log(`重试请求: ${config.url}`);
-          resolve(axios(config));
-        }, config.retryDelay || 1000);
-      });
+    // 仅对网络错误或 5xx 服务端临时错误进行重试，4xx（尤其是 401/403）绝不重试，避免跳过 401 登出处理
+    const isRetryable = !statusCode || statusCode >= 500
+    if (isRetryable && config && config.retry) {
+      config._retryCount = config._retryCount || 0
+      if (config._retryCount < config.retry) {
+        config._retryCount++
+        console.log(`请求重试中 (${config._retryCount}/${config.retry}): ${config.url}`)
+        await new Promise(resolve => setTimeout(resolve, config.retryDelay || 1000))
+        return request(config)
+      }
     }
 
     if (error.response) {
