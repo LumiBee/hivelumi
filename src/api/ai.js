@@ -196,5 +196,15 @@ export const aiAPI = {
       url: '/ai/rag/sync-articles',
       method: 'post'
     })
+  },
+
+  // 执行 RAG 多策略消融与端到端生成评测
+  evaluateRag: async ({ modes = ['bm25', 'naive', 'hybrid', 'rerank', 'advanced'], topK = 5, includeGenerationEval = false, generationSampleLimit = 4 } = {}) => {
+    return request({
+      url: '/ai/rag/evaluate',
+      method: 'post',
+      data: { modes, topK, includeGenerationEval, generationSampleLimit },
+      timeout: 180000
+    })
   }
 }

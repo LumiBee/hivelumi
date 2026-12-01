@@ -94,7 +94,7 @@
           </div>
 
           <div class="topbar-actions">
-            <!-- RAG 检索模式切换（增强 RRF / 双路混合 / 基础向量 / BM25 对比） -->
+            <!-- RAG 检索模式切换（增强 RRF+精排 / 双路+精排 / 双路混合 / 基础向量 / BM25） -->
             <div
               v-if="getCurrentAssistant().type === 'rag'"
               class="rag-mode-segment"
@@ -109,6 +109,15 @@
                 @click="ragMode = 'advanced'"
               >
                 增强 RRF
+              </button>
+              <button
+                type="button"
+                class="segment-item"
+                :class="{ active: ragMode === 'rerank' }"
+                :aria-pressed="ragMode === 'rerank'"
+                @click="ragMode = 'rerank'"
+              >
+                双路精排
               </button>
               <button
                 type="button"
@@ -156,6 +165,15 @@
                 切换
               </button>
             </div>
+
+            <button
+              v-if="getCurrentAssistant().type === 'rag'"
+              type="button"
+              class="apple-pill-btn apple-btn-quiet"
+              @click="openEvalDialog"
+            >
+              消融评测
+            </button>
 
             <button
               v-if="messages.length > 0"
@@ -231,14 +249,14 @@
                   <div class="rag-upload-inner">
                     <p class="rag-upload-title">构建你的个人 RAG 知识库</p>
                     <p class="rag-upload-hint">
-                      支持上传 PDF / Markdown / TXT 文档或同步站内文章，默认开启 Query 改写 + ES BM25 与向量双路 RRF 检索
+                      支持上传 PDF / Word (.docx) / Markdown / TXT 文档或同步站内文章，默认开启多轮指代消解 + ES IK BM25 与向量混合检索 + Rerank 精排
                     </p>
 
                     <input
                       ref="ragFileInput"
                       type="file"
                       class="visually-hidden"
-                      accept=".pdf,.md,.markdown,.txt"
+                      accept=".pdf,.md,.markdown,.txt,.docx"
                       @change="handleRagFileUpload"
                     />
 
@@ -250,7 +268,7 @@
                         @click="triggerRagUpload"
                       >
                         <span v-if="isUploading" class="spinner-inline light"></span>
-                        <span>{{ isUploading ? '正在向量化...' : '上传 PDF / MD 文档' }}</span>
+                        <span>{{ isUploading ? '正在向量化...' : '上传文档 (PDF / MD / DOCX)' }}</span>
                       </button>
 
                       <button
@@ -294,7 +312,7 @@
                         @click="selectRagDocument(doc)"
                       >
                         <span class="doc-type-tag" :class="doc.docType">
-                          {{ doc.docType === 'article' ? '文章' : doc.docType === 'markdown' ? 'MD' : 'PDF' }}
+                          {{ formatDocTypeShort(doc.docType) }}
                         </span>
                         <span class="doc-name">{{ doc.sourceName }}</span>
                         <span class="doc-chunks">{{ doc.chunkCount }} 块</span>
@@ -390,11 +408,11 @@
                       <span class="citations-toggle-left">
                         <span class="citations-badge">参考来源 · {{ message.citations.length }}</span>
                         <span
-                          v-if="message.ragMode === 'advanced' || message.ragMode === 'hybrid'"
+                          v-if="message.ragMode === 'advanced' || message.ragMode === 'hybrid' || message.ragMode === 'rerank'"
                           class="rewrite-pill"
                           :title="message.retrievalSummary || (message.rewrittenQuery ? `检索改写：${message.rewrittenQuery}` : '')"
                         >
-                          {{ message.ragMode === 'advanced' ? 'RRF 增强' : '双路 RRF' }}
+                          {{ formatModeBadge(message.ragMode, message.rerankApplied) }}
                         </span>
                       </span>
                       <span class="citations-chevron">{{ message.citationsOpen ? '收起' : '展开出处' }}</span>
@@ -409,7 +427,7 @@
                         <div class="citation-head">
                           <span class="citation-index">[{{ item.index }}]</span>
                           <span class="doc-type-tag" :class="item.docType">
-                            {{ item.docType === 'article' ? '站内文章' : item.docType === 'markdown' ? 'MD' : 'PDF' }}
+                            {{ formatDocTypeFull(item.docType) }}
                           </span>
                           <span class="citation-source">{{ item.sourceName }}</span>
                           <span v-if="item.pageNumber" class="citation-meta">第 {{ item.pageNumber }} 页</span>
@@ -482,6 +500,64 @@
         </footer>
       </section>
     </div>
+
+    <!-- RAG 消融实验评测原生弹窗 -->
+    <dialog ref="evalDialogRef" class="rag-eval-dialog" aria-labelledby="rag-eval-title">
+      <div class="eval-dialog-head">
+        <div>
+          <h2 id="rag-eval-title" class="eval-dialog-title">RAG 检索与生成消融评测</h2>
+          <p class="eval-dialog-sub">基于内置 28 条技术基准题，实时对比五种检索策略的命中率、MRR 与拒答能力</p>
+        </div>
+        <button type="button" class="apple-pill-btn apple-btn-quiet" @click="closeEvalDialog">关闭</button>
+      </div>
+
+      <div class="eval-controls">
+        <label class="eval-checkbox-label">
+          <input v-model="evalIncludeGen" type="checkbox" />
+          <span>同时抽样评测端到端回答忠实度与相关性（LLM-as-a-Judge，耗时较长）</span>
+        </label>
+        <button
+          type="button"
+          class="apple-pill-btn apple-btn-primary"
+          :disabled="isEvaluating"
+          @click="runRagBenchmark"
+        >
+          <span v-if="isEvaluating" class="spinner-inline light"></span>
+          <span>{{ isEvaluating ? '正在评测...' : '运行实时评测' }}</span>
+        </button>
+      </div>
+
+      <div v-if="evalReport" class="eval-table-wrap">
+        <table class="eval-table">
+          <caption>各检索策略在 Top-{{ evalReport.topK }} 下的量化评测结果（共 {{ evalReport.caseCount }} 题）</caption>
+          <thead>
+            <tr>
+              <th scope="col">策略</th>
+              <th scope="col">Hit@1</th>
+              <th scope="col">Hit@5</th>
+              <th scope="col">MRR@5</th>
+              <th scope="col">库外拒答</th>
+              <th scope="col">平均耗时</th>
+              <th v-if="evalReport.includeGenerationEval" scope="col">忠实度</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="modeKey in evalReport.modes" :key="modeKey">
+              <th scope="row">{{ modeKey }}</th>
+              <td>{{ formatPercent(evalReport.results[modeKey]?.hitRateAt1) }}</td>
+              <td>{{ formatPercent(evalReport.results[modeKey]?.hitRateAt5) }}</td>
+              <td>{{ Number(evalReport.results[modeKey]?.mrrAt5 ?? 0).toFixed(4) }}</td>
+              <td>{{ formatPercent(evalReport.results[modeKey]?.outOfDomainRejectionRate) }}</td>
+              <td>{{ evalReport.results[modeKey]?.avgLatencyMs }} ms</td>
+              <td v-if="evalReport.includeGenerationEval">
+                {{ evalReport.results[modeKey]?.generationMetrics?.avgFaithfulness?.toFixed(2) ?? '-' }} / 5
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-else class="eval-empty-hint">点击上方“运行实时评测”即可在当前 Elasticsearch 知识库索引上运行完整对照实验。</p>
+    </dialog>
   </div>
 </template>
 
@@ -601,8 +677,60 @@ const isDraggingRag = ref(false)
 const uploadedFileName = ref(null)
 const useGlobalKnowledgeBase = ref(false)
 const ragMode = ref('advanced')
+const ragConversationId = ref(`rag_${Date.now()}`)
 const ragDocuments = ref([])
 const ragFileInput = ref(null)
+const evalDialogRef = ref(null)
+const isEvaluating = ref(false)
+const evalIncludeGen = ref(false)
+const evalReport = ref(null)
+
+const formatDocTypeShort = (docType) => {
+  if (docType === 'article') return '文章'
+  if (docType === 'markdown') return 'MD'
+  if (docType === 'docx') return 'WORD'
+  return 'PDF'
+}
+
+const formatDocTypeFull = (docType) => {
+  if (docType === 'article') return '站内文章'
+  if (docType === 'markdown') return 'MD'
+  if (docType === 'docx') return 'WORD'
+  return 'PDF'
+}
+
+const formatModeBadge = (mode, rerankApplied) => {
+  if (mode === 'advanced') return rerankApplied ? 'RRF + Rerank' : 'RRF 增强'
+  if (mode === 'rerank') return rerankApplied ? '双路 + Rerank' : '双路混合'
+  return '双路 RRF'
+}
+
+const formatPercent = (val) => `${(Number(val ?? 0) * 100).toFixed(1)}%`
+
+const openEvalDialog = () => {
+  evalDialogRef.value?.showModal()
+}
+
+const closeEvalDialog = () => {
+  evalDialogRef.value?.close()
+}
+
+const runRagBenchmark = async () => {
+  try {
+    isEvaluating.value = true
+    evalReport.value = await aiAPI.evaluateRag({
+      modes: ['bm25', 'naive', 'hybrid', 'rerank', 'advanced'],
+      topK: 5,
+      includeGenerationEval: evalIncludeGen.value,
+      generationSampleLimit: 4
+    })
+    showNotification('RAG 消融评测完成', 'success')
+  } catch (error) {
+    showNotification('评测执行失败：' + (error?.data?.message || error.message || '请确认已登录且 ES 已启动'), 'danger')
+  } finally {
+    isEvaluating.value = false
+  }
+}
 
 const showNotification = (message, type = 'info') => {
   notification.value = { show: true, message, type }
@@ -623,6 +751,7 @@ const loadRagDocuments = async () => {
 const selectRagDocument = (doc) => {
   uploadedFileName.value = doc.sourceName
   useGlobalKnowledgeBase.value = false
+  ragConversationId.value = `rag_${Date.now()}`
   showNotification(`已限定检索范围：《${doc.sourceName}》`, 'info')
 }
 
@@ -707,14 +836,16 @@ const selectAssistant = (assistantId) => {
 const clearConversation = () => {
   stopGeneration()
   messages.value = []
+  ragConversationId.value = `rag_${Date.now()}`
 }
 
 const waitingStageText = computed(() => {
   const type = getCurrentAssistant().type
   if (type === 'rag') {
-    if (ragMode.value === 'advanced') return '正在改写查询并执行 ES BM25 + 向量 RRF 检索...'
-    if (ragMode.value === 'hybrid') return '正在执行 ES BM25 + 向量双路 RRF 检索...'
-    if (ragMode.value === 'bm25') return '正在执行 Elasticsearch BM25 全文检索...'
+    if (ragMode.value === 'advanced') return '正在结合上下文改写查询、执行并发检索与 Rerank 精排...'
+    if (ragMode.value === 'rerank') return '正在执行双路混合检索与 Rerank 精排...'
+    if (ragMode.value === 'hybrid') return '正在执行 ES IK BM25 + 向量双路 RRF 检索...'
+    if (ragMode.value === 'bm25') return '正在执行 Elasticsearch IK BM25 全文检索...'
     return '正在执行基础向量检索...'
   }
   if (type === 'java') {
@@ -769,9 +900,10 @@ const uploadRagFile = async (file) => {
     lower.endsWith('.pdf') ||
     lower.endsWith('.md') ||
     lower.endsWith('.markdown') ||
-    lower.endsWith('.txt')
+    lower.endsWith('.txt') ||
+    lower.endsWith('.docx')
   if (!isSupported) {
-    showNotification('目前仅支持 PDF、Markdown (.md) 或文本 (.txt) 文档', 'danger')
+    showNotification('目前仅支持 PDF、Word (.docx)、Markdown (.md) 或文本 (.txt) 文档', 'danger')
     return
   }
 
@@ -818,6 +950,7 @@ const resetRagDocument = () => {
   uploadedFileName.value = null
   useGlobalKnowledgeBase.value = false
   messages.value = []
+  ragConversationId.value = `rag_${Date.now()}`
 }
 
 const sendQuickMessage = (text) => {
@@ -907,7 +1040,7 @@ const callAiAPI = async (assistant, message) => {
 const callRagAPI = async (message) => {
   const myEpoch = ++streamEpoch
   try {
-    let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}&mode=${encodeURIComponent(ragMode.value)}`
+    let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}&mode=${encodeURIComponent(ragMode.value)}&conversationId=${encodeURIComponent(ragConversationId.value)}`
     if (uploadedFileName.value && !useGlobalKnowledgeBase.value) {
       url += `&fileName=${encodeURIComponent(uploadedFileName.value)}`
     }
@@ -942,6 +1075,7 @@ const callRagAPI = async (message) => {
       timestamp: new Date(),
       isTyping: true,
       ragMode: ragMode.value,
+      rerankApplied: false,
       rewrittenQuery: '',
       retrievalSummary: '',
       citations: [],
@@ -971,11 +1105,13 @@ const callRagAPI = async (message) => {
           const meta = JSON.parse(payload)
           messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
           messages.value[msgIdx].ragMode = meta.mode || ragMode.value
+          messages.value[msgIdx].rerankApplied = Boolean(meta.rerankApplied)
           const parts = []
           if (meta.rewrittenQuery) parts.push(`改写：${meta.rewrittenQuery}`)
           if (meta.vectorCandidates != null || meta.bm25Candidates != null) {
             parts.push(`向量候选 ${meta.vectorCandidates ?? 0} / BM25 候选 ${meta.bm25Candidates ?? 0}`)
           }
+          if (meta.rerankApplied) parts.push('gte-rerank-v2 精排')
           if (meta.latencyMs != null) parts.push(`耗时 ${meta.latencyMs}ms`)
           messages.value[msgIdx].retrievalSummary = parts.join(' | ')
         } catch {
@@ -2809,6 +2945,11 @@ watch(messages, () => {
   color: #15803d;
 }
 
+.doc-type-tag.docx {
+  background: rgba(88, 86, 214, 0.14);
+  color: #4f46e5;
+}
+
 .doc-name {
   max-inline-size: 170px;
   white-space: nowrap;
@@ -2983,5 +3124,112 @@ watch(messages, () => {
   .composer-hint {
     display: none;
   }
+}
+
+/* RAG 消融评测原生 dialog 样式 */
+.rag-eval-dialog {
+  width: min(760px, 92vw);
+  margin: auto;
+  padding: 22px 24px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
+  color: #1d1d1f;
+}
+
+.rag-eval-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.32);
+  backdrop-filter: blur(6px);
+}
+
+.eval-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block-end: 16px;
+}
+
+.eval-dialog-title {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.eval-dialog-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #6e6e73;
+}
+
+.eval-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  margin-block-end: 16px;
+}
+
+.eval-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: #1d1d1f;
+  cursor: pointer;
+}
+
+.eval-checkbox-label input {
+  accent-color: #0071e3;
+}
+
+.eval-table-wrap {
+  overflow-x: auto;
+}
+
+.eval-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.eval-table caption {
+  caption-side: bottom;
+  padding-block-start: 10px;
+  font-size: 0.76rem;
+  color: #86868b;
+  text-align: start;
+}
+
+.eval-table th,
+.eval-table td {
+  padding: 10px 12px;
+  border-block-end: 1px solid rgba(0, 0, 0, 0.06);
+  text-align: start;
+}
+
+.eval-table thead th {
+  font-size: 0.76rem;
+  color: #6e6e73;
+  font-weight: 600;
+}
+
+.eval-table tbody th {
+  font-weight: 600;
+  color: #0071e3;
+}
+
+.eval-empty-hint {
+  margin: 10px 0 4px;
+  font-size: 0.84rem;
+  color: #6e6e73;
 }
 </style>
