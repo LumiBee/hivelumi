@@ -648,10 +648,12 @@ onBeforeUnmount(() => {
 .messages-page {
   min-block-size: calc(100dvh - 72px);
   padding: 28px 20px 36px;
-  background-color: #fbfbfd;
+  background-color: #eef2f8;
   background-image:
-    radial-gradient(circle at 8% 12%, rgba(246, 185, 59, 0.1) 0%, transparent 38%),
-    radial-gradient(circle at 92% 88%, rgba(66, 153, 225, 0.08) 0%, transparent 40%);
+    radial-gradient(60% 50% at 10% 14% var(--in-oklab, ), rgba(246, 185, 59, 0.32) 0%, transparent 65%),
+    radial-gradient(54% 50% at 88% 18% var(--in-oklab, ), rgba(96, 165, 250, 0.25) 0%, transparent 65%),
+    radial-gradient(55% 52% at 74% 88% var(--in-oklab, ), rgba(251, 146, 60, 0.2) 0%, transparent 65%),
+    linear-gradient(160deg var(--in-oklab, ), #f6f8fc 0%, #eef2f8 55%, #f5f2eb 100%);
   color: #1d1d1f;
 }
 
@@ -715,19 +717,28 @@ onBeforeUnmount(() => {
 
 /* 主玻璃双栏壳 */
 .messages-shell {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 336px 1fr;
   block-size: clamp(540px, calc(100dvh - 196px), 780px);
   min-block-size: 0;
-  border-radius: 26px;
-  background: rgba(255, 255, 255, 0.74);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 28px;
+  background: linear-gradient(
+    155deg var(--in-oklab, ),
+    rgba(255, 255, 255, 0.64) 0%,
+    rgba(255, 255, 255, 0.36) 52%,
+    rgba(255, 255, 255, 0.54) 100%
+  );
+  backdrop-filter: blur(36px) saturate(210%);
+  -webkit-backdrop-filter: blur(36px) saturate(210%);
+  border: 1px solid rgba(255, 255, 255, 0.86);
   box-shadow:
-    0 20px 50px -15px rgba(0, 0, 0, 0.08),
-    0 2px 8px rgba(0, 0, 0, 0.02),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    0 28px 64px -18px rgba(15, 23, 42, 0.15),
+    0 8px 22px -6px rgba(15, 23, 42, 0.06),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 1px 0 1px rgba(255, 255, 255, 0.68),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.04);
   overflow: hidden;
 }
 
@@ -737,8 +748,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
-  border-inline-end: 1px solid rgba(0, 0, 0, 0.06);
-  background: rgba(255, 255, 255, 0.45);
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .sidebar-top {
@@ -1008,7 +1019,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
-  background: rgba(248, 249, 252, 0.55);
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .chat-header {
@@ -1017,10 +1028,11 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 20px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-block-end: 1px solid rgba(0, 0, 0, 0.05);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.36) 100%);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border-block-end: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .chat-peer-meta {
@@ -1221,19 +1233,28 @@ onBeforeUnmount(() => {
 }
 
 .bubble-peer {
-  background: rgba(255, 255, 255, 0.95);
+  background: linear-gradient(155deg var(--in-oklab, ), rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.66) 100%);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
   color: #1d1d1f;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   border-radius: 18px 18px 18px 6px;
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.06);
+  box-shadow:
+    0 8px 20px -6px rgba(15, 23, 42, 0.09),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96);
 }
 
 .bubble-self {
-  background: linear-gradient(135deg, #fff1c7 0%, #ffdf87 100%);
+  background: linear-gradient(150deg var(--in-oklab, ), rgba(255, 238, 174, 0.9) 0%, rgba(250, 206, 98, 0.82) 100%);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
   color: #362503;
-  border: 1px solid rgba(246, 185, 59, 0.48);
+  border: 1px solid rgba(255, 245, 205, 0.9);
   border-radius: 18px 18px 6px 18px;
-  box-shadow: 0 6px 18px -6px rgba(229, 142, 38, 0.35);
+  box-shadow:
+    0 10px 22px -8px rgba(229, 142, 38, 0.42),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
+    inset 0 -1.5px 2px rgba(180, 105, 14, 0.14);
 }
 
 .message-meta-row {

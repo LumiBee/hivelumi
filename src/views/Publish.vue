@@ -633,9 +633,40 @@ const openPublishModal = () => {
   })
 }
 
-const closePublishModal = () => {
+let supportsDisplayTransition
+const canTransitionDisplay = () => {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition
+  if (typeof window === 'undefined' || !window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+    return false
+  }
+  const probe = document.createElement('div')
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;'
+  document.body.appendChild(probe)
+  getComputedStyle(probe).display
+  probe.style.display = 'none'
+  supportsDisplayTransition = getComputedStyle(probe).display === 'block'
+  probe.remove()
+  return supportsDisplayTransition
+}
+
+const supportsTopLayerExit = () =>
+  typeof window !== 'undefined' && Boolean(window.CSS?.supports?.('overlay', 'auto')) && canTransitionDisplay()
+
+const closePublishModal = async () => {
   const dialog = publishDialogRef.value
   if (dialog && dialog.open) {
+    if (!supportsTopLayerExit()) {
+      dialog.setAttribute('data-closing', '')
+      const animations = dialog.getAnimations({ subtree: true })
+      if (animations.length > 0) {
+        await Promise.race([
+          Promise.allSettled(animations.map((a) => a.finished)),
+          new Promise((resolve) => setTimeout(resolve, 600))
+        ])
+      }
+      if (!dialog.hasAttribute('data-closing')) return
+      dialog.removeAttribute('data-closing')
+    }
     dialog.close()
   }
   showPublishModal.value = false
@@ -1004,12 +1035,17 @@ watch(
 
 <style scoped>
 .publish-page {
+  position: relative;
+  overflow-x: hidden;
   min-block-size: 100dvh;
   padding: 90px 24px 24px;
-  background-color: #fbfbfd;
+  background-color: #eef2f8;
   background-image:
-    radial-gradient(circle at 8% 10%, rgba(246, 185, 59, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 92% 85%, rgba(66, 153, 225, 0.06) 0%, transparent 42%);
+    radial-gradient(62% 52% at 10% 12% var(--in-oklab, ), rgba(246, 185, 59, 0.34) 0%, transparent 65%),
+    radial-gradient(56% 52% at 88% 18% var(--in-oklab, ), rgba(96, 165, 250, 0.28) 0%, transparent 65%),
+    radial-gradient(58% 55% at 72% 88% var(--in-oklab, ), rgba(251, 146, 60, 0.22) 0%, transparent 65%),
+    radial-gradient(48% 45% at 22% 86% var(--in-oklab, ), rgba(56, 189, 248, 0.2) 0%, transparent 65%),
+    linear-gradient(160deg var(--in-oklab, ), #f6f8fc 0%, #eef2f8 55%, #f5f2eb 100%);
   display: flex;
   flex-direction: column;
   color: #1d1d1f;
@@ -1063,23 +1099,47 @@ watch(
 
 /* 主玻璃容器 */
 .unified-editor-container {
+  position: relative;
+  isolation: isolate;
   max-inline-size: 1320px;
   inline-size: 100%;
   block-size: calc(100dvh - 114px);
   min-block-size: 600px;
   margin-inline: auto;
-  border-radius: 24px;
+  border-radius: 28px;
   padding: 20px 28px 24px;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  background: linear-gradient(
+    155deg var(--in-oklab, ),
+    rgba(255, 255, 255, 0.64) 0%,
+    rgba(255, 255, 255, 0.38) 52%,
+    rgba(255, 255, 255, 0.54) 100%
+  );
+  backdrop-filter: blur(36px) saturate(210%);
+  -webkit-backdrop-filter: blur(36px) saturate(210%);
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    0 20px 50px -18px rgba(0, 0, 0, 0.07),
-    0 1px 4px rgba(0, 0, 0, 0.02),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    0 28px 64px -18px rgba(15, 23, 42, 0.14),
+    0 8px 22px -6px rgba(15, 23, 42, 0.06),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 1px 0 1px rgba(255, 255, 255, 0.68),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.04);
+}
+
+.unified-editor-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(95% 42% at 22% 0%, rgba(255, 255, 255, 0.65) 0%, transparent 65%);
+  z-index: 0;
+}
+
+.unified-editor-container > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* 顶部标题区 */
@@ -1223,10 +1283,20 @@ watch(
   min-block-size: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: 20px;
   overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  background: linear-gradient(
+    180deg var(--in-oklab, ),
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(255, 255, 255, 0.64) 100%
+  );
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  box-shadow:
+    0 12px 30px -12px rgba(15, 23, 42, 0.08),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
+    inset 0 -1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .vditor-surface {
@@ -1235,40 +1305,49 @@ watch(
 
 .content-editor-wrapper :deep(.vditor) {
   border: none;
-  border-radius: 16px;
-  --panel-background-color: rgba(255, 255, 255, 0.96);
-  --toolbar-background-color: rgba(248, 249, 251, 0.9);
-  --border-color: rgba(0, 0, 0, 0.055);
-  --hover-background-color: rgba(246, 185, 59, 0.12);
+  border-radius: 20px;
+  background: transparent;
+  --panel-background-color: rgba(255, 255, 255, 0.72);
+  --toolbar-background-color: rgba(255, 255, 255, 0.48);
+  --border-color: rgba(255, 255, 255, 0.65);
+  --hover-background-color: rgba(246, 185, 59, 0.16);
   --second-color: #6e6e73;
 }
 
 .content-editor-wrapper :deep(.vditor-toolbar) {
-  padding: 6px 14px !important;
+  padding: 8px 16px !important;
   border-bottom: 1px solid rgba(0, 0, 0, 0.055);
-  background: rgba(249, 250, 252, 0.88);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .content-editor-wrapper :deep(.vditor-toolbar__item button) {
-  border-radius: 7px;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  border-radius: 9px;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .content-editor-wrapper :deep(.vditor-toolbar__item button:hover),
 .content-editor-wrapper :deep(.vditor-toolbar__item--current button) {
   color: #b4690e;
-  background-color: rgba(246, 185, 59, 0.14);
+  background-color: rgba(246, 185, 59, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
 .content-editor-wrapper :deep(.vditor-ir pre.vditor-reset) {
-  padding: 24px 32px !important;
+  padding: 26px 34px !important;
   font-size: 1rem;
   line-height: 1.75;
   color: #1d1d1f;
   background: transparent;
 }
 
-/* 原生发布设置 Dialog */
+/* 原生发布设置 Dialog（Top-Layer 液态玻璃入退场动画） */
 .publish-dialog {
   margin: auto;
   padding: 0;
@@ -1278,24 +1357,92 @@ watch(
   inline-size: 920px;
   max-block-size: 90dvh;
   overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.28s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .publish-dialog {
+    transform: scale(0.95) translateY(8px);
+  }
 }
 
 .publish-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.36);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(15, 23, 42, 0);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.28s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.publish-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .publish-dialog[open]:where(:not([data-closing])) {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.publish-dialog[open]:where(:not([data-closing]))::backdrop {
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+@starting-style {
+  .publish-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+  .publish-dialog[open]:where(:not([data-closing]))::backdrop {
+    background: rgba(15, 23, 42, 0);
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .publish-dialog[open]:where(:not([data-closing])) {
+      transform: scale(0.95) translateY(8px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .publish-dialog,
+  .publish-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
 }
 
 .publish-modal-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   max-block-size: 88dvh;
-  border-radius: 24px;
-  background: rgba(252, 252, 254, 0.94);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border-radius: 28px;
+  background: linear-gradient(
+    155deg var(--in-oklab, ),
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(248, 250, 254, 0.62) 55%,
+    rgba(255, 252, 245, 0.72) 100%
+  );
+  backdrop-filter: blur(40px) saturate(210%);
+  -webkit-backdrop-filter: blur(40px) saturate(210%);
   border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.24);
+  box-shadow:
+    0 36px 80px -20px rgba(15, 23, 42, 0.28),
+    0 8px 24px -6px rgba(15, 23, 42, 0.1),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 1px 0 1px rgba(255, 255, 255, 0.75),
+    inset 0 -2px 5px rgba(15, 23, 42, 0.05);
   overflow: hidden;
 }
 
@@ -1305,8 +1452,8 @@ watch(
   justify-content: space-between;
   gap: 16px;
   padding: 20px 26px 16px;
-  border-block-end: 1px solid rgba(0, 0, 0, 0.055);
-  background: rgba(255, 255, 255, 0.72);
+  border-block-end: 1px solid rgba(255, 255, 255, 0.7);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.3) 100%);
 }
 
 .modal-heading {
@@ -1363,11 +1510,20 @@ watch(
 }
 
 .setting-card {
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(0, 0, 0, 0.055);
-  border-radius: 16px;
+  background: linear-gradient(
+    160deg var(--in-oklab, ),
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 18px;
   padding: 16px 18px;
-  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 10px 26px -10px rgba(15, 23, 42, 0.08),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .setting-card.compact {

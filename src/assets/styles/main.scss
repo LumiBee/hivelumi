@@ -126,13 +126,25 @@ pre code.hljs {
   // 4. Apple HIG / Liquid Glass Tokens
   --apple-text: #1d1d1f;
   --apple-gray: #6e6e73;
-  --apple-surface-glass: rgba(255, 255, 255, 0.68);
-  --apple-surface-glass-strong: rgba(255, 255, 255, 0.82);
-  --liquid-rim-light: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(255, 255, 255, 0.24);
-  --liquid-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --in-oklab: ;
+  --apple-surface-glass: rgba(255, 255, 255, 0.5);
+  --apple-surface-glass-strong: rgba(255, 255, 255, 0.72);
+  --liquid-rim-light:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
+    inset 1px 0 1px rgba(255, 255, 255, 0.6),
+    inset 0 -1.5px 2px rgba(15, 23, 42, 0.05);
+  --liquid-shadow:
+    0 24px 56px -16px rgba(15, 23, 42, 0.12),
+    0 6px 18px -4px rgba(15, 23, 42, 0.06);
   --radius-outer: 24px;
   --radius-inner: 16px;
   --radius-pill: 999px;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
 }
 
 // 全局样式重置 - 基于原有设计
