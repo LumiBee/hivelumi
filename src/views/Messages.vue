@@ -6,60 +6,94 @@
           <h3 class="mb-0 fw-bold">
             <i class="fas fa-envelope text-warning me-2"></i>站内私信
           </h3>
-          <small class="text-muted">与已关注的社区作者沟通交流</small>
+          <small class="text-muted">左侧展示全部会话与已关注对象，点击即可直接聊天</small>
         </div>
-        <button class="btn btn-warning fw-semibold" @click="openNewModal">
-          <i class="fas fa-plus me-1"></i>发起私信
+        <button
+          class="btn btn-outline-secondary btn-sm"
+          :disabled="loadingContacts"
+          @click="loadAllContacts"
+        >
+          <i class="fas fa-sync-alt me-1" :class="{ 'fa-spin': loadingContacts }"></i>刷新列表
         </button>
       </div>
 
       <div class="card shadow-sm border-0 messages-shell">
         <div class="row g-0 h-100">
-          <!-- 左侧会话列表 -->
+          <!-- 左侧常驻大列：搜索框 + 已有会话 & 全部已关注用户 -->
           <div class="col-md-4 border-end d-flex flex-column conversation-sidebar">
-            <div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center">
-              <span class="fw-semibold">会话列表</span>
-              <button
-                class="btn btn-sm btn-outline-secondary"
-                :disabled="loadingConversations"
-                @click="loadConversations"
-                title="刷新会话"
-              >
-                <i class="fas fa-sync-alt" :class="{ 'fa-spin': loadingConversations }"></i>
-              </button>
+            <div class="p-3 border-bottom bg-light">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-white border-end-0 text-muted">
+                  <i class="fas fa-search"></i>
+                </span>
+                <input
+                  v-model="searchKeyword"
+                  type="text"
+                  class="form-control border-start-0"
+                  placeholder="搜索已关注用户或会话..."
+                />
+                <button
+                  v-if="searchKeyword"
+                  type="button"
+                  class="btn btn-outline-secondary"
+                  @click="searchKeyword = ''"
+                >
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+              <div class="d-flex justify-content-between align-items-center mt-2 small text-muted">
+                <span>全部联系人 ({{ filteredContacts.length }})</span>
+                <span v-if="totalUnread > 0" class="text-danger fw-semibold">未读 {{ totalUnread }}</span>
+              </div>
             </div>
 
             <div class="flex-grow-1 overflow-auto">
-              <div v-if="loadingConversations && conversations.length === 0" class="text-center py-5 text-muted">
-                <div class="spinner-border spinner-border-sm text-warning me-2"></div>加载中...
+              <div v-if="loadingContacts && mergedContacts.length === 0" class="text-center py-5 text-muted">
+                <div class="spinner-border spinner-border-sm text-warning me-2"></div>加载联系人中...
               </div>
-              <div v-else-if="conversations.length === 0" class="text-center py-5 px-3 text-muted">
+              <div v-else-if="mergedContacts.length === 0" class="text-center py-5 px-3 text-muted">
                 <i class="far fa-comments fa-2x mb-2 d-block opacity-50"></i>
-                暂无私信会话，点击右上角「发起私信」选择已关注用户开始聊天。
+                <p class="mb-2">暂无会话或关注对象</p>
+                <router-link to="/" class="btn btn-sm btn-warning fw-semibold">去首页关注作者</router-link>
               </div>
+              <div v-else-if="filteredContacts.length === 0" class="text-center py-5 px-3 text-muted small">
+                未找到匹配「{{ searchKeyword }}」的用户
+              </div>
+
               <button
-                v-for="conv in conversations"
-                :key="conv.peerId"
+                v-for="contact in filteredContacts"
+                :key="contact.peerId"
                 type="button"
                 class="conversation-item w-100 text-start border-0 border-bottom px-3 py-3 d-flex align-items-center gap-3"
-                :class="{ active: activePeer && String(activePeer.peerId) === String(conv.peerId) }"
-                @click="selectConversation(conv)"
+                :class="{ active: activePeer && String(activePeer.peerId) === String(contact.peerId) }"
+                @click="selectContact(contact)"
               >
                 <img
-                  :src="conv.peerAvatar || defaultAvatar"
-                  :alt="conv.peerName"
+                  :src="contact.peerAvatar || defaultAvatar"
+                  :alt="contact.peerName"
                   class="rounded-circle flex-shrink-0 avatar-sm"
                   @error="onAvatarError"
                 />
                 <div class="flex-grow-1 min-w-0">
                   <div class="d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold text-truncate">{{ conv.peerName }}</span>
-                    <small class="text-muted flex-shrink-0 ms-2">{{ formatTime(conv.lastMessageTime) }}</small>
+                    <div class="d-flex align-items-center gap-1 min-w-0">
+                      <span class="fw-semibold text-truncate">{{ contact.peerName }}</span>
+                      <span
+                        v-if="contact.isFollowing && !contact.hasConversation"
+                        class="badge bg-light text-secondary border fw-normal"
+                        style="font-size: 0.68rem;"
+                      >已关注</span>
+                    </div>
+                    <small v-if="contact.lastMessageTime" class="text-muted flex-shrink-0 ms-2">
+                      {{ formatTime(contact.lastMessageTime) }}
+                    </small>
                   </div>
                   <div class="d-flex justify-content-between align-items-center mt-1">
-                    <small class="text-muted text-truncate">{{ conv.lastMessage }}</small>
-                    <span v-if="conv.unreadCount > 0" class="badge rounded-pill bg-danger ms-2">
-                      {{ conv.unreadCount > 99 ? '99+' : conv.unreadCount }}
+                    <small class="text-muted text-truncate">
+                      {{ contact.lastMessage || contact.bio || '点击开始私信聊天' }}
+                    </small>
+                    <span v-if="contact.unreadCount > 0" class="badge rounded-pill bg-danger ms-2">
+                      {{ contact.unreadCount > 99 ? '99+' : contact.unreadCount }}
                     </span>
                   </div>
                 </div>
@@ -78,17 +112,23 @@
                     class="rounded-circle avatar-xs"
                     @error="onAvatarError"
                   />
-                  <router-link
-                    :to="`/profile/${encodeURIComponent(activePeer.peerName)}`"
-                    class="fw-semibold text-decoration-none text-dark"
-                  >
-                    {{ activePeer.peerName }}
-                  </router-link>
+                  <div>
+                    <router-link
+                      :to="`/profile/${encodeURIComponent(activePeer.peerName)}`"
+                      class="fw-semibold text-decoration-none text-dark d-block lh-sm"
+                    >
+                      {{ activePeer.peerName }}
+                    </router-link>
+                    <small class="text-muted" style="font-size: 0.75rem;">
+                      {{ activePeer.isFollowing ? '已关注' : '历史会话' }}
+                    </small>
+                  </div>
                 </div>
                 <button
                   class="btn btn-sm btn-outline-secondary"
                   :disabled="loadingMessages"
                   @click="loadMessages(activePeer.peerId)"
+                  title="刷新消息"
                 >
                   <i class="fas fa-sync-alt" :class="{ 'fa-spin': loadingMessages }"></i>
                 </button>
@@ -99,7 +139,8 @@
                   <div class="spinner-border spinner-border-sm text-warning me-2"></div>加载消息中...
                 </div>
                 <div v-else-if="messages.length === 0" class="text-center py-5 text-muted">
-                  还没有消息记录，发一条打个招呼吧。
+                  <i class="far fa-smile fa-2x mb-2 d-block opacity-50"></i>
+                  还没有和 {{ activePeer.peerName }} 聊过天，发一条私信打个招呼吧。
                 </div>
 
                 <div
@@ -140,7 +181,7 @@
                     rows="2"
                     maxlength="2000"
                     class="form-control"
-                    placeholder="输入私信内容，按 Ctrl/⌘ + Enter 发送..."
+                    :placeholder="`给 ${activePeer.peerName} 发私信，按 Ctrl/⌘ + Enter 发送...`"
                     @keydown.ctrl.enter.prevent="handleSend"
                     @keydown.meta.enter.prevent="handleSend"
                   ></textarea>
@@ -160,104 +201,9 @@
 
             <div v-else class="flex-grow-1 d-flex flex-column justify-content-center align-items-center text-muted p-4">
               <i class="far fa-paper-plane fa-3x mb-3 opacity-50"></i>
-              <p class="mb-2">选择左侧会话查看消息，或从已关注对象发起新的私信</p>
-              <button class="btn btn-outline-warning text-dark" @click="openNewModal">
-                选择关注对象发私信
-              </button>
+              <p class="mb-0">从左侧选择任意一位已关注的用户开始私信</p>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 选择已关注对象发起私信弹窗 -->
-    <div v-if="showNewModal" class="modal-backdrop-custom d-flex align-items-center justify-content-center">
-      <div class="card shadow border-0" style="width: 100%; max-width: 500px;">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
-          <h6 class="mb-0 fw-bold">选择已关注的用户发起私信</h6>
-          <button type="button" class="btn-close" @click="closeNewModal"></button>
-        </div>
-        <div class="card-body">
-          <div v-if="newModalError" class="alert alert-danger py-2 small">{{ newModalError }}</div>
-
-          <div class="mb-3">
-            <label class="form-label fw-semibold">选择接收人（仅显示已关注）</label>
-            <input
-              v-model="followingSearch"
-              type="text"
-              class="form-control form-control-sm mb-2"
-              placeholder="搜索已关注用户的用户名..."
-            />
-
-            <div class="following-picker border rounded-3 overflow-auto">
-              <div v-if="loadingFollowings" class="text-center py-4 text-muted small">
-                <div class="spinner-border spinner-border-sm text-warning me-2"></div>正在加载关注列表...
-              </div>
-              <div v-else-if="followings.length === 0" class="text-center py-4 px-3 text-muted small">
-                <p class="mb-2">你还没有关注任何用户，先去社区关注感兴趣的作者吧。</p>
-                <router-link to="/" class="btn btn-sm btn-outline-warning text-dark" @click="closeNewModal">
-                  去首页发现作者
-                </router-link>
-              </div>
-              <div v-else-if="filteredFollowings.length === 0" class="text-center py-4 text-muted small">
-                未找到匹配的关注用户
-              </div>
-              <button
-                v-for="user in filteredFollowings"
-                :key="user.id"
-                type="button"
-                class="following-option w-100 text-start border-0 border-bottom px-3 py-2 d-flex align-items-center gap-2"
-                :class="{ selected: selectedFollowing && String(selectedFollowing.id) === String(user.id) }"
-                @click="selectFollowingUser(user)"
-              >
-                <img
-                  :src="user.avatarUrl || defaultAvatar"
-                  :alt="user.name"
-                  class="rounded-circle avatar-xs flex-shrink-0"
-                  @error="onAvatarError"
-                />
-                <div class="flex-grow-1 min-w-0">
-                  <div class="fw-semibold text-truncate small">{{ user.name }}</div>
-                  <div class="text-muted text-truncate" style="font-size: 0.75rem;">
-                    {{ user.bio || '这个人很懒，什么都没写' }}
-                  </div>
-                </div>
-                <i
-                  v-if="selectedFollowing && String(selectedFollowing.id) === String(user.id)"
-                  class="fas fa-check-circle text-warning flex-shrink-0"
-                ></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="mb-2">
-            <label class="form-label fw-semibold">私信内容</label>
-            <textarea
-              v-model="newContent"
-              rows="3"
-              maxlength="2000"
-              class="form-control"
-              :placeholder="selectedFollowing ? `给 ${selectedFollowing.name} 发一条私信...` : '请先从上方选择一位已关注用户'"
-              :disabled="!selectedFollowing"
-            ></textarea>
-          </div>
-        </div>
-        <div class="card-footer bg-white d-flex justify-content-end gap-2">
-          <button class="btn btn-light" @click="closeNewModal">取消</button>
-          <button
-            v-if="selectedExistingConversation"
-            class="btn btn-outline-secondary"
-            @click="jumpToExistingConversation"
-          >
-            进入已有会话
-          </button>
-          <button
-            class="btn btn-warning fw-semibold"
-            :disabled="sending || !selectedFollowing || !newContent.trim()"
-            @click="handleSendNew"
-          >
-            {{ sending ? '发送中...' : '发送私信' }}
-          </button>
         </div>
       </div>
     </div>
@@ -276,34 +222,79 @@ const authStore = useAuthStore()
 
 const defaultAvatar = '/img/default01.jpg'
 const conversations = ref([])
+const followings = ref([])
+const searchKeyword = ref('')
 const activePeer = ref(null)
 const messages = ref([])
 const draft = ref('')
-const loadingConversations = ref(false)
+const loadingContacts = ref(false)
 const loadingMessages = ref(false)
 const sending = ref(false)
 const errorText = ref('')
 const messageListRef = ref(null)
 
-// 选择已关注对象发起私信弹窗状态
-const showNewModal = ref(false)
-const followings = ref([])
-const loadingFollowings = ref(false)
-const followingSearch = ref('')
-const selectedFollowing = ref(null)
-const newContent = ref('')
-const newModalError = ref('')
+// 合并「已有会话」+「所有已关注用户」：有聊天的排在前面，未聊过天的关注对象紧随其后
+const mergedContacts = computed(() => {
+  const followingMap = new Map()
+  for (const u of followings.value) {
+    followingMap.set(String(u.id), u)
+  }
 
-const filteredFollowings = computed(() => {
-  const kw = followingSearch.value.trim().toLowerCase()
-  if (!kw) return followings.value
-  return followings.value.filter((u) => (u.name || '').toLowerCase().includes(kw))
+  const result = []
+  const seen = new Set()
+
+  // 1. 先放已有会话（后端已按最新消息时间倒序）
+  for (const conv of conversations.value) {
+    const key = String(conv.peerId)
+    seen.add(key)
+    const followInfo = followingMap.get(key)
+    result.push({
+      peerId: conv.peerId,
+      peerName: conv.peerName || followInfo?.name || '未知用户',
+      peerAvatar: conv.peerAvatar || followInfo?.avatarUrl || '',
+      bio: followInfo?.bio || '',
+      lastMessage: conv.lastMessage || '',
+      lastMessageTime: conv.lastMessageTime || null,
+      unreadCount: conv.unreadCount || 0,
+      hasConversation: true,
+      isFollowing: Boolean(followInfo)
+    })
+  }
+
+  // 2. 再放尚未发起过聊天的已关注用户
+  for (const u of followings.value) {
+    const key = String(u.id)
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push({
+      peerId: u.id,
+      peerName: u.name,
+      peerAvatar: u.avatarUrl || '',
+      bio: u.bio || '',
+      lastMessage: '',
+      lastMessageTime: null,
+      unreadCount: 0,
+      hasConversation: false,
+      isFollowing: true
+    })
+  }
+
+  return result
 })
 
-const selectedExistingConversation = computed(() => {
-  if (!selectedFollowing.value) return null
-  return conversations.value.find((c) => String(c.peerId) === String(selectedFollowing.value.id)) || null
+const filteredContacts = computed(() => {
+  const kw = searchKeyword.value.trim().toLowerCase()
+  if (!kw) return mergedContacts.value
+  return mergedContacts.value.filter(
+    (c) =>
+      (c.peerName || '').toLowerCase().includes(kw) ||
+      (c.lastMessage || '').toLowerCase().includes(kw)
+  )
 })
+
+const totalUnread = computed(() =>
+  mergedContacts.value.reduce((sum, item) => sum + (Number(item.unreadCount) || 0), 0)
+)
 
 const isSelf = (msg) => {
   const myId = authStore.user?.id
@@ -332,51 +323,26 @@ const onAvatarError = (e) => {
   e.target.src = defaultAvatar
 }
 
-const loadConversations = async () => {
-  loadingConversations.value = true
+const loadAllContacts = async () => {
+  loadingContacts.value = true
   try {
-    const res = await messageAPI.getConversations()
-    conversations.value = Array.isArray(res) ? res : (res?.data || [])
-  } catch (err) {
-    console.error('加载私信会话失败:', err)
+    const username = authStore.user?.name
+    const [convRes, followRes] = await Promise.all([
+      messageAPI.getConversations().catch(() => []),
+      username ? userAPI.getFollowings(username, 1, 200).catch(() => ({ followings: [] })) : Promise.resolve({ followings: [] })
+    ])
+
+    conversations.value = Array.isArray(convRes) ? convRes : (convRes?.data || [])
+    const followData = followRes?.data || followRes
+    followings.value = followData?.followings || []
+
+    // 如果当前已有选中对象，同步刷新其引用
+    if (activePeer.value) {
+      const updated = mergedContacts.value.find((c) => String(c.peerId) === String(activePeer.value.peerId))
+      if (updated) activePeer.value = updated
+    }
   } finally {
-    loadingConversations.value = false
-  }
-}
-
-const loadFollowings = async () => {
-  const username = authStore.user?.name
-  if (!username) return
-  loadingFollowings.value = true
-  try {
-    const res = await userAPI.getFollowings(username, 1, 100)
-    const data = res?.data || res
-    followings.value = data?.followings || []
-  } catch (err) {
-    console.error('加载已关注列表失败:', err)
-    followings.value = []
-  } finally {
-    loadingFollowings.value = false
-  }
-}
-
-const openNewModal = async () => {
-  showNewModal.value = true
-  newModalError.value = ''
-  followingSearch.value = ''
-  await loadFollowings()
-}
-
-const selectFollowingUser = (user) => {
-  selectedFollowing.value = user
-  newModalError.value = ''
-}
-
-const jumpToExistingConversation = async () => {
-  const conv = selectedExistingConversation.value
-  if (conv) {
-    closeNewModal()
-    await selectConversation(conv)
+    loadingContacts.value = false
   }
 }
 
@@ -398,9 +364,9 @@ const loadMessages = async (peerId) => {
   }
 }
 
-const selectConversation = async (conv) => {
-  activePeer.value = conv
-  await loadMessages(conv.peerId)
+const selectContact = async (contact) => {
+  activePeer.value = contact
+  await loadMessages(contact.peerId)
 }
 
 const handleSend = async () => {
@@ -408,53 +374,20 @@ const handleSend = async () => {
   sending.value = true
   errorText.value = ''
   try {
+    const targetPeerId = activePeer.value.peerId
     const res = await messageAPI.sendMessage({
-      receiverId: activePeer.value.peerId,
+      receiverId: targetPeerId,
       content: draft.value.trim()
     })
     const created = res?.id ? res : res?.data
     if (created) {
       messages.value.push(created)
-      activePeer.value.lastMessage = created.content
-      activePeer.value.lastMessageTime = created.gmtCreate
     }
     draft.value = ''
     await scrollToBottom()
-    await loadConversations()
+    await loadAllContacts()
   } catch (err) {
     errorText.value = err?.message || err?.data?.message || '发送失败，请重试'
-  } finally {
-    sending.value = false
-  }
-}
-
-const closeNewModal = () => {
-  showNewModal.value = false
-  newModalError.value = ''
-  selectedFollowing.value = null
-  newContent.value = ''
-}
-
-const handleSendNew = async () => {
-  if (!selectedFollowing.value || !newContent.value.trim() || sending.value) return
-  sending.value = true
-  newModalError.value = ''
-  try {
-    const targetId = selectedFollowing.value.id
-    const res = await messageAPI.sendMessage({
-      receiverId: targetId,
-      content: newContent.value.trim()
-    })
-    const created = res?.id ? res : res?.data
-    closeNewModal()
-    await loadConversations()
-    const peerId = created?.receiverId || targetId
-    const target = conversations.value.find((c) => String(c.peerId) === String(peerId))
-    if (target) {
-      await selectConversation(target)
-    }
-  } catch (err) {
-    newModalError.value = err?.message || err?.data?.message || '发送失败，请确认已关注该用户'
   } finally {
     sending.value = false
   }
@@ -464,30 +397,25 @@ const handleDelete = async (messageId) => {
   try {
     await messageAPI.deleteMessage(messageId)
     messages.value = messages.value.filter((m) => m.id !== messageId)
-    await loadConversations()
+    await loadAllContacts()
   } catch (err) {
     errorText.value = '删除消息失败'
   }
 }
 
 onMounted(async () => {
-  await loadConversations()
+  await loadAllContacts()
   const targetName = route.query.to
   if (targetName) {
-    const existing = conversations.value.find((c) => c.peerName === targetName)
-    if (existing) {
-      await selectConversation(existing)
-    } else {
-      await openNewModal()
-      const matched = followings.value.find((u) => u.name === targetName)
-      if (matched) {
-        selectedFollowing.value = matched
-      } else {
-        followingSearch.value = String(targetName)
-      }
+    const matched = mergedContacts.value.find((c) => c.peerName === targetName)
+    if (matched) {
+      await selectContact(matched)
+      return
     }
-  } else if (conversations.value.length > 0) {
-    await selectConversation(conversations.value[0])
+    searchKeyword.value = String(targetName)
+  }
+  if (mergedContacts.value.length > 0) {
+    await selectContact(mergedContacts.value[0])
   }
 })
 </script>
@@ -495,7 +423,7 @@ onMounted(async () => {
 <style scoped>
 .messages-shell {
   height: calc(100vh - 210px);
-  min-height: 520px;
+  min-height: 540px;
   overflow: hidden;
   border-radius: 12px;
 }
@@ -551,31 +479,5 @@ onMounted(async () => {
 .delete-btn:hover {
   opacity: 1;
   color: #dc3545 !important;
-}
-
-.modal-backdrop-custom {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  z-index: 1050;
-  padding: 1rem;
-}
-
-.following-picker {
-  max-height: 220px;
-  background: #fff;
-}
-
-.following-option {
-  background: #fff;
-  transition: background-color 0.15s ease;
-}
-
-.following-option:hover {
-  background: #fff9e6;
-}
-
-.following-option.selected {
-  background: #fff3cd;
 }
 </style>

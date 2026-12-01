@@ -70,7 +70,7 @@
               @click="activeTab = 'followings'"
             >
               <span class="tab-label">关注</span>
-              <span class="tab-count">{{ profileData.followingCount || 0 }}</span>
+              <span class="tab-count">{{ profileData.followingsCount ?? profileData.followingCount ?? 0 }}</span>
               <div class="active-indicator"></div>
             </button>
           </div>
@@ -225,7 +225,7 @@
                   <span class="stat-lbl">粉丝</span>
                 </div>
                 <div class="stat-col">
-                  <span class="stat-num">{{ profileData.followingCount || 0 }}</span>
+                  <span class="stat-num">{{ profileData.followingsCount ?? profileData.followingCount ?? 0 }}</span>
                   <span class="stat-lbl">关注</span>
                 </div>
               </div>
