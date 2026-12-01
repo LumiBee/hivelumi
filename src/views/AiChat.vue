@@ -873,6 +873,7 @@ const callAiAPI = async (assistant, message) => {
 }
 
 const callRagAPI = async (message) => {
+  const myEpoch = ++streamEpoch
   try {
     let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}&mode=${encodeURIComponent(ragMode.value)}`
     if (uploadedFileName.value && !useGlobalKnowledgeBase.value) {
@@ -900,6 +901,7 @@ const callRagAPI = async (message) => {
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)
     }
+    if (myEpoch !== streamEpoch) return
 
     messages.value.pop()
     const msgIdx = messages.value.push({
@@ -917,9 +919,45 @@ const callRagAPI = async (message) => {
     const decoder = new TextDecoder()
     let accumulatedData = ''
     let currentEvent = 'message'
+    let eventDataLines = []
+
+    const flushEvent = async () => {
+      if (eventDataLines.length === 0 || myEpoch !== streamEpoch || !messages.value[msgIdx]) {
+        eventDataLines = []
+        currentEvent = 'message'
+        return
+      }
+      const payload = eventDataLines.join('\n')
+      const eventName = currentEvent
+      eventDataLines = []
+      currentEvent = 'message'
+
+      if (payload === '[DONE]') return
+      if (eventName === 'meta') {
+        try {
+          const meta = JSON.parse(payload)
+          messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
+          messages.value[msgIdx].ragMode = meta.mode || ragMode.value
+        } catch {
+          // ignore malformed meta event
+        }
+      } else if (eventName === 'citations') {
+        try {
+          const parsedCitations = JSON.parse(payload)
+          if (Array.isArray(parsedCitations)) {
+            messages.value[msgIdx].citations = parsedCitations
+          }
+        } catch {
+          // ignore malformed citations event
+        }
+      } else {
+        messages.value[msgIdx].content += payload
+        await scrollToBottom()
+      }
+    }
 
     let streamDone = false
-    while (!streamDone) {
+    while (!streamDone && myEpoch === streamEpoch) {
       const { done, value } = await reader.read()
       if (done) {
         streamDone = true
@@ -931,9 +969,10 @@ const callRagAPI = async (message) => {
       accumulatedData = lines.pop() || ''
 
       for (const rawLine of lines) {
+        if (myEpoch !== streamEpoch) break
         const line = rawLine.replace(/\r$/, '')
-        if (!line) {
-          currentEvent = 'message'
+        if (line === '') {
+          await flushEvent()
           continue
         }
         if (line.startsWith('event:')) {
@@ -941,38 +980,17 @@ const callRagAPI = async (message) => {
           continue
         }
         if (line.startsWith('data:')) {
-          const data = line.slice(5).trim()
-          if (!data || data === '[DONE]') continue
-          if (currentEvent === 'meta') {
-            try {
-              const meta = JSON.parse(data)
-              messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
-              messages.value[msgIdx].ragMode = meta.mode || ragMode.value
-            } catch {
-              // ignore malformed meta event
-            }
-          } else if (currentEvent === 'citations') {
-            try {
-              const parsedCitations = JSON.parse(data)
-              if (Array.isArray(parsedCitations)) {
-                messages.value[msgIdx].citations = parsedCitations
-              }
-            } catch {
-              // ignore malformed citations event
-            }
-          } else {
-            messages.value[msgIdx].content += data
-            await scrollToBottom()
-          }
+          eventDataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5))
         }
       }
     }
+    await flushEvent()
 
-    if (messages.value[msgIdx]) {
+    if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
     }
   } catch (error) {
-    if (error?.name === 'AbortError') return
+    if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
     console.error('RAG知识库问答调用失败:', error)
     messages.value.pop()
     messages.value.push({
@@ -984,6 +1002,7 @@ const callRagAPI = async (message) => {
 }
 
 const callJavaGuiderAPI = async (message, conversationId) => {
+  const myEpoch = ++streamEpoch
   try {
     const url = `${getApiBaseUrl()}/ai/java_guider/chat/sse/emitter?message=${encodeURIComponent(message)}&conversationId=${conversationId}`
 
@@ -1008,6 +1027,7 @@ const callJavaGuiderAPI = async (message, conversationId) => {
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)
     }
+    if (myEpoch !== streamEpoch) return
 
     messages.value.pop()
     const msgIdx = messages.value.push({
@@ -1020,9 +1040,22 @@ const callJavaGuiderAPI = async (message, conversationId) => {
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
     let accumulatedData = ''
+    let eventDataLines = []
+
+    const flushEvent = async () => {
+      if (eventDataLines.length === 0 || myEpoch !== streamEpoch || !messages.value[msgIdx]) {
+        eventDataLines = []
+        return
+      }
+      const payload = eventDataLines.join('\n')
+      eventDataLines = []
+      if (payload === '[DONE]') return
+      messages.value[msgIdx].content += payload
+      await scrollToBottom()
+    }
 
     let streamDone = false
-    while (!streamDone) {
+    while (!streamDone && myEpoch === streamEpoch) {
       const { done, value } = await reader.read()
       if (done) {
         streamDone = true
@@ -1033,27 +1066,25 @@ const callJavaGuiderAPI = async (message, conversationId) => {
       const lines = accumulatedData.split('\n')
       accumulatedData = lines.pop() || ''
 
-      for (const line of lines) {
+      for (const rawLine of lines) {
+        if (myEpoch !== streamEpoch) break
+        const line = rawLine.replace(/\r$/, '')
+        if (line === '') {
+          await flushEvent()
+          continue
+        }
         if (line.startsWith('data:')) {
-          const data = line.slice(5).trim()
-          if (data && data !== '[DONE]') {
-            const words = data.split(/(\s+)/)
-            for (const word of words) {
-              if (!messages.value[msgIdx]) break
-              messages.value[msgIdx].content += word
-              await scrollToBottom()
-              await new Promise((resolve) => setTimeout(resolve, 14))
-            }
-          }
+          eventDataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5))
         }
       }
     }
+    await flushEvent()
 
-    if (messages.value[msgIdx]) {
+    if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
     }
   } catch (error) {
-    if (error?.name === 'AbortError') return
+    if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
     console.error('Java指导API调用失败:', error)
     messages.value.pop()
     messages.value.push({
