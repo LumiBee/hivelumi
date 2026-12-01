@@ -210,9 +210,6 @@ router.beforeEach(async (to, from, next) => {
   // 设置页面标题
   document.title = to.meta.title ? `${to.meta.title} - Lumi Hive` : 'Lumi Hive'
 
-  // 检查当前路由是否是登录或注册页面
-  const isAuthPage = to.name === 'Login' || to.name === 'Signup'
-
   // 检查用户是否已认证
   const isAuthenticated = authStore.isAuthenticated
 

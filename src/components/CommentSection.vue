@@ -210,21 +210,6 @@ const handleFocus = () => {
   isFocused.value = true
 }
 
-const handleCancel = () => {
-  if (!newComment.value.trim()) {
-    isFocused.value = false
-  }
-}
-
-// Click outside to collapse if empty
-const handleBlur = (e) => {
-  // We'll handle this via a click-outside directive or just relying on the "Cancel" button for now to keep it simple and explicit as per "Creative Stage" metaphor (you don't just accidentally leave a stage).
-  // But strictly, if user clicks away and it's empty, it's nice to collapse.
-  // For now, let's keep it expanded until they hit cancel or submit if they typed something, 
-  // or if they didn't type anything, maybe we can auto-collapse on blur? 
-  // Let's stick to explicit interactions for "Ceremony".
-}
-
 // 计算总评论数（包括回复）
 const totalComments = computed(() => {
   let count = comments.value.length

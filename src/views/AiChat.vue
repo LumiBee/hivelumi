@@ -349,22 +349,6 @@ const toggleSidebar = () => {
   sidebarCollapsed.value = !sidebarCollapsed.value
 }
 
-const toggleFullscreen = () => {
-  isFullscreen.value = !isFullscreen.value
-  if (isFullscreen.value) {
-    document.documentElement.requestFullscreen?.()
-  } else {
-    document.exitFullscreen?.()
-  }
-}
-
-const clearChat = () => {
-  if (confirm('确定要清空所有对话吗？')) {
-    messages.value = []
-    inputMessage.value = ''
-  }
-}
-
 const handleRagFileUpload = async (event) => {
   const file = event.target.files[0]
   if (!file) return
@@ -376,7 +360,7 @@ const handleRagFileUpload = async (event) => {
 
   try {
     isUploading.value = true
-    const response = await aiAPI.uploadRagDocument(file)
+    await aiAPI.uploadRagDocument(file)
     uploadedFileName.value = file.name
     
     // 发送一条系统消息提示上传成功
@@ -1012,7 +996,6 @@ const formatSearchResult = (searchData) => {
         
         // 尝试提取多个搜索结果
         const results = []
-        let position = 1
         
         // 使用更简单的正则表达式提取每个搜索结果
         const resultPattern = /"position":(\d+),"title":"([^"]+)","link":"([^"]+)","displayed_link":"([^"]+)","snippet":"([^"]*?)"/g
@@ -1225,7 +1208,7 @@ const forceApplyTitleStyles = () => {
   
   // 强制设置正文字体大小，防止打字机效果完成后字体变大
   const pElements = document.querySelectorAll('.ai-chat-page p')
-  pElements.forEach((p, index) => {
+  pElements.forEach((p) => {
     p.style.setProperty('font-size', '0.8rem', 'important')
     p.style.setProperty('line-height', '1.5', 'important')
     p.style.setProperty('margin', '0.2rem 0', 'important')
@@ -1233,7 +1216,7 @@ const forceApplyTitleStyles = () => {
   
   // 强制设置列表项字体大小和布局
   const liElements = document.querySelectorAll('.ai-chat-page li')
-  liElements.forEach((li, index) => {
+  liElements.forEach((li) => {
     li.style.setProperty('font-size', '0.8rem', 'important')
     li.style.setProperty('line-height', '1.6', 'important') // 增加行高，提高可读性
     li.style.setProperty('margin', '0.2rem 0', 'important') // 增加列表项间距
@@ -1243,14 +1226,14 @@ const forceApplyTitleStyles = () => {
   
   // 优化有序列表样式
   const olElements = document.querySelectorAll('.ai-chat-page ol')
-  olElements.forEach((ol, index) => {
+  olElements.forEach((ol) => {
     ol.style.setProperty('padding-left', '1.5rem', 'important')
     ol.style.setProperty('margin', '0.5rem 0', 'important')
   })
   
   // 优化无序列表样式
   const ulElements = document.querySelectorAll('.ai-chat-page ul')
-  ulElements.forEach((ul, index) => {
+  ulElements.forEach((ul) => {
     ul.style.setProperty('padding-left', '1.5rem', 'important')
     ul.style.setProperty('margin', '0.5rem 0', 'important')
   })

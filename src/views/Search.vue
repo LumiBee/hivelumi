@@ -154,7 +154,6 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { articleAPI } from '@/api/article'
-import LazyImage from '@/components/LazyImage.vue'
 import { getAvatarUrl, handleAvatarError } from '@/utils/avatar-helper'
 
 const route = useRoute()
@@ -208,10 +207,6 @@ const clearSearch = () => {
   router.push({ name: 'Search' })
 }
 
-// 排序结果
-const sortResults = (type) => {
-  sortBy.value = type
-}
 
 // 下拉框控制
 const toggleDropdown = () => {
@@ -241,14 +236,6 @@ const sortedResults = computed(() => {
   }
 })
 
-// 处理图片URL
-const getProcessedImageUrl = (url) => {
-  if (!url) return null
-  if (url.startsWith('http://localhost:8090/')) {
-    return url.replace('http://localhost:8090', '')
-  }
-  return url
-}
 
 // 获取作者头像URL
 const getAuthorAvatarUrl = (avatarUrl) => {
@@ -270,30 +257,6 @@ const formatTime = (dateString) => {
   return `${Math.ceil(diffDays / 365)}年前`
 }
 
-// 格式化日期
-const formatDate = (dateString) => {
-  if (!dateString) return '未知时间'
-  const date = new Date(dateString)
-  const now = new Date()
-  const diffTime = Math.abs(now - date)
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-  
-  if (diffDays === 1) return '昨天'
-  if (diffDays < 7) return `${diffDays}天前`
-  if (diffDays < 30) return `${Math.ceil(diffDays / 7)}周前`
-  if (diffDays < 365) return `${Math.ceil(diffDays / 30)}个月前`
-  return `${Math.ceil(diffDays / 365)}年前`
-}
-
-// 格式化数字
-const formatNumber = (num) => {
-  if (num >= 1000000) {
-    return (num / 1000000).toFixed(1) + 'M'
-  } else if (num >= 1000) {
-    return (num / 1000).toFixed(1) + 'K'
-  }
-  return num.toString()
-}
 
 // 监听路由变化
 watch(() => route.query.query, (newQuery) => {

@@ -175,12 +175,11 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { portfolioAPI } from '@/api'
 import { DEFAULT_AVATAR, getAuthorAvatarUrl } from '@/utils/avatar-helper';
 
 const route = useRoute()
-const router = useRouter()
 const portfolioId = ref(route.params.id || null)
 
 // 响应式数据

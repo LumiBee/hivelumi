@@ -346,13 +346,11 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
 import { articleAPI } from '@/api/article'
 import { getAuthorAvatarUrl } from '@/utils/avatar-helper'
 import LazyImage from '@/components/LazyImage.vue'
 import LiquidGlass from '@/components/LiquidGlass.vue'
 
-const router = useRouter()
 
 // 响应式数据
 const loading = ref(true)
@@ -444,9 +442,6 @@ const formatTime = (dateString) => {
   return '刚刚'
 }
 
-const navigateToTag = (tagName) => {
-  router.push({ name: 'Tags', hash: `#${encodeURIComponent(tagName)}` })
-}
 
 const getProcessedImageUrl = (url) => {
   if (!url) return '/img/optimized/demo/slide1.webp'
@@ -496,7 +491,6 @@ const initSmartTagCloud = () => {
       container.style.height = '340px';
     }
     
-    const containerHeight = container.offsetHeight;
     const startX = Math.max(0, (containerWidth - (cols * effectiveHexWidth + (hexWidth / 2))) / 2);
     
     const colorPalette = [

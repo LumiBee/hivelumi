@@ -287,15 +287,6 @@ const pageTitle = computed(() => {
   }
 })
 
-const pageSubtitle = computed(() => {
-  if (!activeFolder.value) {
-    return '选择一个收藏夹查看文章'
-  } else {
-    const folder = favoriteFolders.value.find(f => f.id === activeFolder.value)
-    return folder ? `查看收藏夹 "${folder.name}" 中的文章` : '选择一个收藏夹查看文章'
-  }
-})
-
 const emptyStateTitle = computed(() => {
   if (!activeFolder.value) {
     return '请选择一个收藏夹'

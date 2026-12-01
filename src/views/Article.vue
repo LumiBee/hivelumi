@@ -111,13 +111,20 @@
                     
                     <div class="author-actions">
                       <button 
-                        v-if="authStore.isAuthenticated && article.userId !== authStore.user?.id"
+                        v-if="authStore.isAuthenticated && String(article.userId) !== String(authStore.user?.id)"
                         @click.stop="toggleFollow"
                         class="argon-btn-outline full-width"
                         :class="{ 'active': article.isFollowed }"
                       >
                         {{ article.isFollowed ? '已关注' : '关注作者' }}
                       </button>
+                      <router-link
+                        v-if="authStore.isAuthenticated && String(article.userId) !== String(authStore.user?.id) && article.isFollowed && article.userName"
+                        :to="{ path: '/messages', query: { to: article.userName } }"
+                        class="argon-btn-outline full-width d-block text-center text-decoration-none mt-2"
+                      >
+                        发私信
+                      </router-link>
                     </div>
 
                     <div class="author-stats">
@@ -235,8 +242,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, nextTick, watch, computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import { articleAPI } from '@/api/article'
 import { userAPI } from '@/api/user'
@@ -253,7 +260,6 @@ import 'highlight.js/styles/atom-one-dark.css'
 
 // === State ===
 const route = useRoute()
-const router = useRouter()
 const authStore = useAuthStore()
 
 const article = ref(null)
@@ -271,7 +277,6 @@ const zoomedImageSrc = ref('')
 const zoomedImageAlt = ref('')
 const showFavoriteModal = ref(false)
 const defaultCover = DEFAULT_BACKGROUND
-const isCardFlipped = ref(false) // Keeping for compatibility if needed, but unused in new UI
 const isLiking = ref(false) // 防止重复点击
 
 let lastScrollTop = 0
@@ -422,7 +427,6 @@ const toggleFollow = async () => {
     const res = await userAPI.toggleFollow(userId)
     
     // 更新关注状态
-    const wasFollowed = article.value.isFollowed
     article.value.isFollowed = res.isFollowing
     
     // 显示用户反馈
@@ -504,10 +508,7 @@ const cleanText = (html) => {
   return doc.body.textContent || ''
 }
 
-// 3D Flip logic removed in favor of Argon Cards
-const toggleCardFlip = () => {
-  // isCardFlipped.value = !isCardFlipped.value
-}
+
 
 // === Image Zoom (Lightbox) ===
 const handleImageClick = (e) => {

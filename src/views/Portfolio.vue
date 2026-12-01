@@ -111,12 +111,10 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { portfolioAPI } from '@/api'
 import { getAuthorAvatarUrl } from '@/utils/avatar-helper';
 import logo from '@/assets/img/default.webp';
 
-const router = useRouter()
 
 // 响应式数据
 const loading = ref(true)
@@ -134,7 +132,6 @@ const filteredPortfolios = computed(() => {
   )
 })
 
-const totalPortfolios = computed(() => portfolios.value.length)
 
 // 方法
 const loadPortfolios = async () => {

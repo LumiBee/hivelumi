@@ -91,16 +91,12 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { tagAPI } from '@/api'
-
-const router = useRouter()
 
 // 响应式数据
 const loading = ref(true)
 const tags = ref([])
 const searchQuery = ref('')
-const activeFilters = ref([])
 
 // 计算属性
 const filteredTags = computed(() => {
@@ -111,8 +107,6 @@ const filteredTags = computed(() => {
   )
 })
 
-const totalTags = computed(() => tags.value.length)
-const totalArticles = computed(() => tags.value.reduce((sum, tag) => sum + (tag.articleCount || 0), 0))
 const popularTags = computed(() => 
   [...tags.value]
     .sort((a, b) => (b.articleCount || 0) - (a.articleCount || 0))
@@ -151,7 +145,7 @@ const handleSearch = () => {
   // 搜索逻辑已在计算属性中处理
 }
 
-const selectTag = (tag) => {
+const selectTag = () => {
   // 可以添加标签选择逻辑
 }
 

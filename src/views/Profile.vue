@@ -411,7 +411,7 @@ const visiblePages = computed(() => {
 
 
 // 监听路由参数变化
-watch(() => route.params.name, (newName, oldName) => {
+watch(() => route.params.name, (newName) => {
   if (newName) {
     username.value = newName
     // 重置页码到第一页
@@ -424,7 +424,7 @@ watch(() => route.params.name, (newName, oldName) => {
 })
 
 // 监听整个路由变化，确保任何路由变化都重置页码
-watch(() => route.fullPath, (newPath, oldPath) => {
+watch(() => route.fullPath, (newPath) => {
   // 如果路径包含 profile，重置页码
   if (newPath.includes('/profile')) {
     currentPage.value = 1
@@ -742,7 +742,7 @@ const goToPage = (page) => {
 }
 
 // 确认删除文章
-const confirmDeleteArticle = (article, index) => {
+const confirmDeleteArticle = (article) => {
   articleToDelete.value = article
   showDeleteModal.value = true
 }
