@@ -495,19 +495,26 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   z-index: 1030;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  border-bottom: 1px solid rgba(233, 236, 239, 0.3);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 2px 12px rgba(15, 23, 42, 0.04);
   padding: 0;
   min-height: 70px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.3s ease, box-shadow 0.3s ease, min-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .custom-navbar.scrolled {
-  background: rgba(255, 255, 255, 0.98);
-  backdrop-filter: blur(30px);
-  border-bottom: 1px solid rgba(233, 236, 239, 0.5);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 28px rgba(15, 23, 42, 0.08);
   min-height: 65px;
 }
 
@@ -633,16 +640,26 @@ onUnmounted(() => {
 /* Navbar Button Container */
 .user-actions .btn {
   padding: 0.5rem 1.25rem;
-  border-radius: 12px;
+  border-radius: var(--radius-pill, 999px);
   font-weight: 600;
   font-size: 0.95rem;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  border: none; /* Reset default borders */
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s ease, background 0.25s ease;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-decoration: none;
   margin-left: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-menu .nav-link:hover,
+  .desktop-menu .nav-link.router-link-active,
+  .user-actions .btn:hover,
+  .user-actions .btn:active {
+    transform: none;
+  }
 }
 
 /* Login Button - Glass Ghost */

@@ -1,7 +1,5 @@
 @import 'custom_bootstrap';
 
-@import 'custom_bootstrap';
-
 // 主样式文件 - 基于原有设计风格
 // =============================================================================
 
@@ -124,6 +122,17 @@ pre code.hljs {
   // CSS Clip-path for hexagon
   --shape-hexagon: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
   --radius-hexagon: 24px; // Fallback radius
+
+  // 4. Apple HIG / Liquid Glass Tokens
+  --apple-text: #1d1d1f;
+  --apple-gray: #6e6e73;
+  --apple-surface-glass: rgba(255, 255, 255, 0.68);
+  --apple-surface-glass-strong: rgba(255, 255, 255, 0.82);
+  --liquid-rim-light: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(255, 255, 255, 0.24);
+  --liquid-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --radius-outer: 24px;
+  --radius-inner: 16px;
+  --radius-pill: 999px;
 }
 
 // 全局样式重置 - 基于原有设计

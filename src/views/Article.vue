@@ -150,7 +150,13 @@
 
     <!-- 5. 灵动岛风格底部 Dock (悬浮操作栏) -->
     <div class="dock-wrapper" :class="{ 'dock-hidden': !showDock }">
-      <div class="apple-dock glass-panel">
+      <LiquidGlass
+        class="apple-dock"
+        tone="light"
+        :border-radius="32"
+        :blur="12"
+        :displacement-scale="20"
+      >
         <!-- 点赞 -->
         <button class="dock-item" @click="toggleLike" :class="{ 'active': article?.liked }">
           <i :class="article?.liked ? 'fas fa-heart' : 'far fa-heart'"></i>
@@ -178,7 +184,7 @@
         <button class="dock-item" @click="showToc = !showToc" :class="{ 'active': showToc }">
           <i class="fas fa-list-ul"></i>
         </button>
-      </div>
+      </LiquidGlass>
     </div>
 
     <!-- 6. 智能目录抽屉 (侧边弹出) -->
@@ -239,6 +245,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import FavoriteModal from '@/components/FavoriteModal.vue'
 import CommentSection from '@/components/CommentSection.vue'
+import LiquidGlass from '@/components/LiquidGlass.vue'
 import { getAuthorAvatarUrl, getBackgroundUrl } from '@/utils/avatar-helper'
 import { ensureBigIntAsString } from '@/utils/bigint-helper'
 import hljs from 'highlight.js'
@@ -1092,13 +1099,8 @@ watch(() => route.params.slug, (newSlug) => {
 .apple-dock {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 16px 24px;
-  border-radius: 32px;
-  background: rgba(255, 255, 255, 0.7); /* More transparent for glass effect */
-  backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: 0 20px 40px rgba(0,0,0,0.15);
-  border: 1px solid rgba(255,255,255,0.5);
+  gap: 14px;
+  padding: 14px 20px;
 }
 
 .dock-item {

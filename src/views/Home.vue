@@ -47,10 +47,19 @@
                   <p class="carousel-excerpt">{{ getExcerpt(article) }}</p>
                   
                   <div class="carousel-actions">
-                    <button class="apple-glass-btn" @click.stop="$router.push(`/article/${article.slug}`)">
+                    <LiquidGlass
+                      tag="button"
+                      class="apple-glass-btn"
+                      tone="dark"
+                      :border-radius="999"
+                      :blur="10"
+                      :displacement-scale="14"
+                      interactive
+                      @click.stop="$router.push(`/article/${article.slug}`)"
+                    >
                       <span class="btn-text">阅读文章</span>
                       <i class="fas fa-arrow-right"></i>
-                    </button>
+                    </LiquidGlass>
                   </div>
                 </div>
               </div>
@@ -66,6 +75,21 @@
                 <div class="carousel-content">
                   <h1 class="carousel-title">欢迎来到 Lumi Hive</h1>
                   <p class="carousel-excerpt">探索、分享、连接 —— 您的优质知识社区</p>
+                  <div class="carousel-actions">
+                    <LiquidGlass
+                      tag="button"
+                      class="apple-glass-btn"
+                      tone="dark"
+                      :border-radius="999"
+                      :blur="10"
+                      :displacement-scale="14"
+                      interactive
+                      @click.stop="$router.push('/tags')"
+                    >
+                      <span class="btn-text">探索标签</span>
+                      <i class="fas fa-arrow-right"></i>
+                    </LiquidGlass>
+                  </div>
                 </div>
               </div>
             </div>
@@ -73,7 +97,13 @@
           
           <!-- Indicators -->
           <div class="carousel-indicators-wrapper" v-if="featuredArticles.length > 1">
-            <div class="modern-carousel-indicators">
+            <LiquidGlass
+              class="modern-carousel-indicators"
+              tone="dark"
+              :border-radius="999"
+              :blur="10"
+              :displacement-scale="12"
+            >
               <button 
                 v-for="(article, index) in featuredArticles" 
                 :key="index"
@@ -82,19 +112,33 @@
                 @click.stop="changeSlide(index)"
                 :aria-label="`Go to slide ${index + 1}`"
               ></button>
-            </div>
+            </LiquidGlass>
           </div>
           
           <!-- Controls -->
           <button class="carousel-control prev" @click.stop="prevSlide" aria-label="Previous slide" v-if="featuredArticles.length > 1">
-            <div class="control-icon-wrapper">
+            <LiquidGlass
+              class="control-icon-wrapper"
+              tone="dark"
+              :border-radius="23"
+              :blur="10"
+              :displacement-scale="16"
+              interactive
+            >
               <i class="fas fa-chevron-left"></i>
-            </div>
+            </LiquidGlass>
           </button>
           <button class="carousel-control next" @click.stop="nextSlide" aria-label="Next slide" v-if="featuredArticles.length > 1">
-            <div class="control-icon-wrapper">
+            <LiquidGlass
+              class="control-icon-wrapper"
+              tone="dark"
+              :border-radius="23"
+              :blur="10"
+              :displacement-scale="16"
+              interactive
+            >
               <i class="fas fa-chevron-right"></i>
-            </div>
+            </LiquidGlass>
           </button>
         </div>
       </div>
@@ -305,6 +349,7 @@ import { useRouter } from 'vue-router'
 import { articleAPI } from '@/api/article'
 import { getAuthorAvatarUrl } from '@/utils/avatar-helper'
 import LazyImage from '@/components/LazyImage.vue'
+import LiquidGlass from '@/components/LiquidGlass.vue'
 
 const router = useRouter()
 
@@ -864,16 +909,10 @@ onBeforeUnmount(() => {
 }
 
 .apple-glass-btn {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.25);
   color: white;
   padding: 12px 28px;
-  border-radius: 100px;
   font-weight: 600;
   font-size: 0.95rem;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -882,7 +921,7 @@ onBeforeUnmount(() => {
 
 .apple-glass-btn:hover {
   background: linear-gradient(135deg, var(--hive-gold) 0%, #e58e26 100%);
-  border-color: rgba(255, 255, 255, 0.4);
+  border-color: rgba(255, 255, 255, 0.48);
   box-shadow: 0 8px 25px rgba(246, 185, 59, 0.35);
   transform: translateY(-2px) scale(1.03);
 }
@@ -909,12 +948,7 @@ onBeforeUnmount(() => {
 .modern-carousel-indicators {
   display: flex;
   gap: 8px;
-  background: rgba(0, 0, 0, 0.35);
   padding: 6px 12px;
-  border-radius: 100px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .modern-carousel-indicators button {
@@ -961,22 +995,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
   color: #fff;
   font-size: 1.1rem;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .control-icon-wrapper:hover {
-  transform: scale(1.1);
-  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.08);
   border-color: var(--hive-gold);
   color: var(--hive-gold);
-  box-shadow: 0 0 15px rgba(246, 185, 59, 0.2);
+  box-shadow: 0 0 18px rgba(246, 185, 59, 0.25);
 }
 
 /* ===== Main Content Layout ===== */
