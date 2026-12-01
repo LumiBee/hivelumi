@@ -18,12 +18,13 @@
         <div class="col-md-6" v-for="user in list" :key="user.id">
           <div class="user-card d-flex align-items-center p-3 h-100">
             <img 
-              :src="user.avatarUrl || '/img/default01.jpg'" 
+              :src="getAvatarUrl(user.avatarUrl)" 
               class="rounded-circle me-3 border"
               width="50" 
               height="50" 
-              alt="Avatar"
+              :alt="user.name || '用户头像'"
               style="object-fit: cover;"
+              @error="handleAvatarError"
             >
             <div class="flex-grow-1 overflow-hidden">
               <h6 class="mb-0 text-truncate">
@@ -32,7 +33,7 @@
                 </router-link>
               </h6>
               <small class="text-muted text-truncate d-block" style="font-size: 0.8rem;">
-                Bio: {{ user.bio }}
+                {{ user.bio || '这位创作者很神秘，还没有写简介。' }}
               </small>
             </div>
             </div>
@@ -76,6 +77,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import { userAPI } from '@/api/user';
+import { getAvatarUrl, handleAvatarError } from '@/utils/avatar-helper';
 
 const props = defineProps({
   username: {

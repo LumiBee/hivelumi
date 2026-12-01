@@ -2,19 +2,21 @@
   <div class="lazy-image-wrapper">
     <img
       v-if="hasSource"
-      :src="imageSource"
+      :src="resolvedSrc"
       :alt="alt"
       :class="['lazy-image', imageClass, { 'shape-hexagon': shape === 'hexagon' }]"
       :style="imageStyle"
       :loading="loadingAttr"
       :fetchpriority="priorityAttr"
+      @error="onImageError"
     />
     <div v-else class="placeholder"></div>
   </div>
 </template>
 
 <script>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { DEFAULT_AVATAR } from '@/utils/avatar-helper';
 
 export default {
   name: 'LazyImage',
@@ -22,6 +24,10 @@ export default {
     src: {
       type: String,
       default: ''
+    },
+    fallbackSrc: {
+      type: String,
+      default: DEFAULT_AVATAR
     },
     alt: {
       type: String,
@@ -45,36 +51,48 @@ export default {
     },
     shape: {
       type: String,
-      default: 'rect', // 'rect' | 'hexagon'
+      default: 'rect',
       validator: (value) => ['rect', 'hexagon', 'circle'].includes(value)
     }
   },
   setup(props) {
-    const hasSource = computed(() => !!props.src);
+    const failedToLoad = ref(false);
+
+    watch(
+      () => props.src,
+      () => {
+        failedToLoad.value = false;
+      }
+    );
+
+    const imageSource = computed(() => props.src || '');
+
+    const hasSource = computed(() => Boolean(imageSource.value || props.fallbackSrc));
+
+    const resolvedSrc = computed(() => {
+      if (failedToLoad.value && props.fallbackSrc) {
+        return props.fallbackSrc;
+      }
+      return imageSource.value || props.fallbackSrc || '';
+    });
+
     const loadingAttr = computed(() =>
       props.noLazy || props.fetchpriority === 'high' ? null : 'lazy'
     );
     const priorityAttr = computed(() => props.fetchpriority || null);
 
-    const imageSource = computed(() => {
-      if (!props.src) {
-        return '';
+    const onImageError = () => {
+      if (!failedToLoad.value && props.fallbackSrc && resolvedSrc.value !== props.fallbackSrc) {
+        failedToLoad.value = true;
       }
-      if (props.src.startsWith('http') || props.src.endsWith('.webp') || props.src.endsWith('.avif')) {
-        return props.src;
-      }
-      if (props.src.startsWith('/img/') && (props.src.endsWith('.jpg') || props.src.endsWith('.png'))) {
-        const baseName = props.src.replace(/\.(jpg|png)$/, '');
-        return `/img/optimized${baseName.substring(4)}.webp`;
-      }
-      return props.src;
-    });
+    };
 
     return {
       hasSource,
-      imageSource,
+      resolvedSrc,
       loadingAttr,
-      priorityAttr
+      priorityAttr,
+      onImageError
     };
   }
 };

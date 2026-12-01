@@ -18,12 +18,13 @@
         <div class="col-md-6" v-for="fan in followers" :key="fan.id">
           <div class="follower-card d-flex align-items-center p-3 h-100">
             <img 
-              :src="fan.avatarUrl || '/img/default01.jpg'" 
+              :src="getAvatarUrl(fan.avatarUrl)" 
               class="rounded-circle me-3 border"
               width="50" 
               height="50" 
-              alt="Avatar"
+              :alt="fan.name || '用户头像'"
               style="object-fit: cover;"
+              @error="handleAvatarError"
             >
             <div class="flex-grow-1 overflow-hidden">
               <h6 class="mb-0 text-truncate">
@@ -32,7 +33,7 @@
                 </router-link>
               </h6>
               <small class="text-muted text-truncate d-block" style="font-size: 0.8rem;">
-                Bio: {{ fan.bio }}
+                {{ fan.bio || '这位创作者很神秘，还没有写简介。' }}
               </small>
             </div>
           </div>
@@ -76,6 +77,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import { userAPI } from '@/api/user';
+import { getAvatarUrl, handleAvatarError } from '@/utils/avatar-helper';
 
 const props = defineProps({
   username: {

@@ -9,7 +9,7 @@
     <!-- 1. Argon 风格 Banner -->
     <header class="argon-banner" v-if="article">
       <!-- 背景图 (模糊处理) -->
-      <div class="banner-bg" :style="{ backgroundImage: `url(${getBackgroundUrl(article.backgroundUrl) || article.coverImageUrl || defaultCover})` }"></div>
+      <div class="banner-bg" :style="{ backgroundImage: `url(${getBackgroundUrl(article.backgroundUrl) || article.coverImageUrl || defaultCover}), url(${defaultCover})` }"></div>
       <div class="banner-overlay"></div>
       
       <div class="banner-container">
@@ -35,7 +35,7 @@
           <!-- 作者 & 日期 -->
           <div class="banner-meta">
             <router-link :to="`/profile/${article.userName}`" class="banner-author">
-              <img :src="getAuthorAvatarUrl(article.avatarUrl)" alt="Author" class="author-img">
+              <img :src="getAuthorAvatarUrl(article.avatarUrl)" alt="Author" class="author-img" @error="handleAvatarError">
               <span class="author-name">{{ article.userName }}</span>
             </router-link>
             <span class="meta-divider">|</span>
@@ -99,7 +99,7 @@
                   <div class="author-card-content">
                     <div class="author-header">
                       <div class="hexagon-avatar-wrapper lg">
-                        <img :src="getAuthorAvatarUrl(article.avatarUrl)" alt="Author" class="hexagon-avatar">
+                        <img :src="getAuthorAvatarUrl(article.avatarUrl)" alt="Author" class="hexagon-avatar" @error="handleAvatarError">
                       </div>
                       <div class="author-info-lg">
                         <router-link :to="`/profile/${article.userName}`" class="author-name-link">
@@ -246,7 +246,7 @@ import DOMPurify from 'dompurify'
 import FavoriteModal from '@/components/FavoriteModal.vue'
 import CommentSection from '@/components/CommentSection.vue'
 import LiquidGlass from '@/components/LiquidGlass.vue'
-import { getAuthorAvatarUrl, getBackgroundUrl } from '@/utils/avatar-helper'
+import { DEFAULT_BACKGROUND, getAuthorAvatarUrl, getBackgroundUrl, handleAvatarError } from '@/utils/avatar-helper'
 import { ensureBigIntAsString } from '@/utils/bigint-helper'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/atom-one-dark.css'
@@ -270,7 +270,7 @@ const isZoomed = ref(false)
 const zoomedImageSrc = ref('')
 const zoomedImageAlt = ref('')
 const showFavoriteModal = ref(false)
-const defaultCover = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop'
+const defaultCover = DEFAULT_BACKGROUND
 const isCardFlipped = ref(false) // Keeping for compatibility if needed, but unused in new UI
 const isLiking = ref(false) // 防止重复点击
 

@@ -18,6 +18,7 @@
             :src="getAuthorAvatarUrl(authStore.user?.avatarUrl)" 
             alt="My Avatar" 
             class="stage-avatar"
+            @error="handleAvatarError"
           />
           
           <div class="stage-content">
@@ -150,7 +151,7 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { commentAPI } from '@/api/comment'
-import { getAuthorAvatarUrl } from '@/utils/avatar-helper'
+import { getAuthorAvatarUrl, handleAvatarError } from '@/utils/avatar-helper'
 import CommentItem from './CommentItem.vue'
 import EmojiPicker from 'vue3-emoji-picker'
 import 'vue3-emoji-picker/css'

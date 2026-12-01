@@ -7,6 +7,7 @@
             :src="getAuthorAvatarUrl(comment.avatarUrl)" 
             :alt="comment.userName" 
             class="comment-avatar"
+            @error="handleAvatarError"
           />
         </router-link>
       </div>
@@ -74,6 +75,7 @@
             :src="getAuthorAvatarUrl(authStore.user?.avatarUrl)" 
             alt="我的头像" 
             class="reply-form-avatar"
+            @error="handleAvatarError"
           />
           <span class="reply-form-username">回复 {{ comment.userName }}</span>
         </div>
@@ -168,7 +170,7 @@
 import { ref, computed } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { commentAPI } from '@/api/comment'
-import { getAuthorAvatarUrl } from '@/utils/avatar-helper'
+import { getAuthorAvatarUrl, handleAvatarError } from '@/utils/avatar-helper'
 import ConfirmDeleteModal from '@/components/ConfirmDeleteModal.vue'
 import EmojiPicker from 'vue3-emoji-picker'
 import 'vue3-emoji-picker/css'

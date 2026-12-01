@@ -51,7 +51,7 @@
                 <div class="avatar-portal-container">
                   <div class="avatar-portal" @click="$refs.avatarInput.click()">
                     <div class="portal-ring"></div>
-                    <img :src="getAvatarUrl(userInfo.avatarUrl)" alt="用户头像" class="avatar-img" />
+                    <img :src="getAvatarUrl(userInfo.avatarUrl)" alt="用户头像" class="avatar-img" @error="handleAvatarError" />
                     <div class="portal-overlay">
                       <i class="fas fa-camera"></i>
                       <span>Change</span>
@@ -324,7 +324,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import AvatarCropper from '@/components/AvatarCropper.vue'
 import { userAPI } from '@/api/user'
-import { getAvatarUrl } from '@/utils/avatar-helper'
+import { getAvatarUrl, handleAvatarError } from '@/utils/avatar-helper'
 
 const authStore = useAuthStore()
 

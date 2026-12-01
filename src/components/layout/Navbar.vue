@@ -115,19 +115,29 @@
                   :src="getAvatarUrl(authStore.userAvatar)"
                   alt="用户头像"
                   class="user-avatar"
+                  @error="handleAvatarError"
                 />
+                <span v-if="unreadMessageCount > 0" class="unread-dot-badge" :title="`${unreadMessageCount} 条未读私信`"></span>
               </button>
               <ul class="dropdown-menu dropdown-menu-end" :class="{ 'show': userDropdownOpen }">
                 <li class="dropdown-header">
                   <div class="user-info">
-                    <img :src="getAvatarUrl(authStore.userAvatar)" alt="用户头像" />
+                    <img :src="getAvatarUrl(authStore.userAvatar)" alt="用户头像" @error="handleAvatarError" />
                     <strong>{{ authStore.userName || '用户' }}</strong>
                   </div>
                 </li>
                 <li><hr class="dropdown-divider" /></li>
                 <li><router-link class="dropdown-item" :to="`/profile/${authStore.userName}`" @click="closeUserDropdown"><i class="fas fa-user"></i>个人中心</router-link></li>
                 <li><router-link class="dropdown-item" to="/drafts" @click="closeUserDropdown"><i class="fas fa-file-alt"></i>草稿箱</router-link></li>
-                <li><router-link class="dropdown-item" to="/messages" @click="closeUserDropdown"><i class="fas fa-envelope"></i>私信</router-link></li>
+                <li>
+                  <router-link class="dropdown-item" to="/messages" @click="closeUserDropdown">
+                    <i class="fas fa-envelope"></i>
+                    <span>私信</span>
+                    <span v-if="unreadMessageCount > 0" class="dropdown-unread-badge">
+                      {{ unreadMessageCount > 99 ? '99+' : unreadMessageCount }}
+                    </span>
+                  </router-link>
+                </li>
                 <li><hr class="dropdown-divider" /></li>
                 <li><router-link class="dropdown-item" to="/settings" @click="closeUserDropdown"><i class="fas fa-cog"></i>设置</router-link></li>
                 <li><a class="dropdown-item text-danger" href="#" @click="handleLogout"><i class="fas fa-sign-out-alt"></i>退出登录</a></li>
@@ -232,11 +242,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import { articleAPI } from '@/api'
-import { getAvatarUrl } from '@/utils/avatar-helper'
+import { messageAPI } from '@/api/message'
+import { getAvatarUrl, handleAvatarError } from '@/utils/avatar-helper'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -260,6 +271,29 @@ const mobileMenuOpen = ref(false)
 
 // 用户头像下拉菜单状态
 const userDropdownOpen = ref(false)
+const unreadMessageCount = ref(0)
+
+const loadUnreadMessageCount = async () => {
+  if (!authStore.isAuthenticated) {
+    unreadMessageCount.value = 0
+    return
+  }
+  try {
+    const res = await messageAPI.getUnreadCount()
+    const count = res?.unreadCount ?? res?.data?.unreadCount ?? 0
+    unreadMessageCount.value = Number(count) || 0
+  } catch {
+    // 静默忽略未读角标拉取失败，不阻塞导航渲染
+  }
+}
+
+const handleUnreadSyncEvent = (event) => {
+  if (typeof event?.detail?.unreadCount === 'number') {
+    unreadMessageCount.value = event.detail.unreadCount
+  } else {
+    loadUnreadMessageCount()
+  }
+}
 
 // 滚动状态
 const isScrolled = ref(false)
@@ -379,6 +413,9 @@ const closeMobileMenu = () => {
 // 用户头像下拉菜单控制
 const toggleUserDropdown = () => {
   userDropdownOpen.value = !userDropdownOpen.value
+  if (userDropdownOpen.value) {
+    loadUnreadMessageCount()
+  }
 }
 
 const closeUserDropdown = () => {
@@ -425,14 +462,25 @@ const handleClickOutside = (event) => {
   }
 }
 
+watch(() => authStore.isAuthenticated, (authed) => {
+  if (authed) {
+    loadUnreadMessageCount()
+  } else {
+    unreadMessageCount.value = 0
+  }
+})
+
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('scroll', handleScroll)
+  window.addEventListener('hive:unread-updated', handleUnreadSyncEvent)
+  loadUnreadMessageCount()
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
   window.removeEventListener('scroll', handleScroll)
+  window.removeEventListener('hive:unread-updated', handleUnreadSyncEvent)
   if (searchTimeout) {
     clearTimeout(searchTimeout)
   }
@@ -1101,6 +1149,7 @@ onUnmounted(() => {
 }
 
 .user-avatar-btn {
+  position: relative;
   border: none;
   background: none;
   padding: 0;
@@ -1110,6 +1159,33 @@ onUnmounted(() => {
   cursor: pointer;
   border-radius: 50%;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.unread-dot-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff3b30;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(255, 59, 48, 0.45);
+}
+
+.dropdown-unread-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ff3b30;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .user-avatar-btn:hover {

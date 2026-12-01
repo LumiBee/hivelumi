@@ -98,6 +98,7 @@
                         :src="getAuthorAvatarUrl(article.avatarUrl)"
                         alt="作者头像"
                         class="compact-author-avatar"
+                        @error="handleAvatarError"
                       />
                       <div class="compact-author-avatar" v-else>
                         {{ (article.userName || '佚名').charAt(0).toUpperCase() }}
@@ -154,7 +155,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { articleAPI } from '@/api/article'
 import LazyImage from '@/components/LazyImage.vue'
-import { getAvatarUrl } from '@/utils/avatar-helper'
+import { getAvatarUrl, handleAvatarError } from '@/utils/avatar-helper'
 
 const route = useRoute()
 const router = useRouter()

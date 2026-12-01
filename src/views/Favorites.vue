@@ -124,7 +124,7 @@
                                          <div class="card-content">
                        <div class="card-author">
                          <router-link :to="`/profile/${favorite.userName}`" class="author-avatar-link">
-                           <img :src="getAuthorAvatarUrl(favorite.avatarUrl)" alt="作者头像" class="author-avatar">
+                           <img :src="getAuthorAvatarUrl(favorite.avatarUrl)" alt="作者头像" class="author-avatar" @error="handleAvatarError">
                          </router-link>
                          <span class="author-name">{{ favorite.userName || '未知作者' }}</span>
                        </div>
@@ -253,7 +253,7 @@ import { favoriteAPI } from '@/api/favorite'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import ConfirmDeleteModal from '@/components/ConfirmDeleteModal.vue'
-import { getAuthorAvatarUrl } from '@/utils/avatar-helper'
+import { getAuthorAvatarUrl, handleAvatarError } from '@/utils/avatar-helper'
 
 // 路由和状态管理
 const router = useRouter()

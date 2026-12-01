@@ -177,8 +177,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { portfolioAPI } from '@/api'
-import { getAuthorAvatarUrl } from '@/utils/avatar-helper';
-import logo from '@/assets/img/default.webp';
+import { DEFAULT_AVATAR, getAuthorAvatarUrl } from '@/utils/avatar-helper';
 
 const route = useRoute()
 const router = useRouter()
@@ -310,7 +309,7 @@ const getAvatarSrc = (article, portfolio) => {
   const avatarUrl = article.user?.avatarUrl || portfolio?.avatarUrl || portfolio?.user?.avatarUrl
   
   if (!avatarUrl) {
-    return logo;
+    return DEFAULT_AVATAR
   }
   
   // 如果是相对路径，直接返回
@@ -329,8 +328,10 @@ const onAvatarLoad = (event) => {
 }
 
 const onAvatarError = (event) => {
-  // 头像加载失败，使用默认头像
-  event.target.src = logo;
+  if (event?.target && event.target.dataset.fallbackApplied !== '1') {
+    event.target.dataset.fallbackApplied = '1'
+    event.target.src = DEFAULT_AVATAR
+  }
   event.target.style.opacity = '1'
 }
 

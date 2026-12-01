@@ -4,8 +4,8 @@
     <div class="cinematic-cover">
       <div class="cover-bg-wrapper">
         <LazyImage 
-          v-if="profileData.user?.backgroundImgUrl"
-          :src="getBackgroundUrl(profileData.user.backgroundImgUrl)"
+          :src="getBackgroundUrl(profileData.user?.backgroundImgUrl)"
+          :fallback-src="DEFAULT_BACKGROUND"
           :alt="`${profileData.user?.name || '用户'}的封面`"
           class="cover-image"
           fetchpriority="high"
@@ -200,8 +200,9 @@
                 <div class="avatar-wrapper">
                   <div class="avatar-container">
                     <LazyImage 
-                      :src="getAvatarUrl(profileData.user?.avatarUrl) || logo" 
-                      :alt="profileData.user?.name" 
+                      :src="getAvatarUrl(profileData.user?.avatarUrl)" 
+                      :fallback-src="DEFAULT_AVATAR"
+                      :alt="profileData.user?.name || '用户头像'" 
                       class="profile-avatar"
                     />
                   </div>
@@ -240,6 +241,13 @@
                 >
                   {{ profileData.isFollowed ? '已关注' : '关注' }}
                 </button>
+                <router-link
+                  v-if="!isOwner && profileData.isFollowed && profileData.user?.name"
+                  :to="{ path: '/messages', query: { to: profileData.user.name } }"
+                  class="apple-btn-outline full-width"
+                >
+                  <i class="far fa-envelope me-1"></i>发私信
+                </router-link>
                 <router-link 
                   v-if="isOwner" 
                   to="/settings" 
@@ -292,10 +300,9 @@ import { articleAPI } from '@/api/article'
 import { ensureBigIntAsString, debugId } from '@/utils/bigint-helper'
 import SimpleImageCropper from '@/components/SimpleImageCropper.vue'
 import ConfirmDeleteModal from '@/components/ConfirmDeleteModal.vue'
-import { getAvatarUrl, getBackgroundUrl } from '@/utils/avatar-helper'
+import { DEFAULT_AVATAR, DEFAULT_BACKGROUND, getAvatarUrl, getBackgroundUrl } from '@/utils/avatar-helper'
 import UserFollowers from '../components/UserFollowers.vue'
 import UserFollowings from '../components/UserFollowings.vue'
-import logo from '@/assets/img/default.webp';
 import LazyImage from '@/components/LazyImage.vue';
 
 const route = useRoute()
