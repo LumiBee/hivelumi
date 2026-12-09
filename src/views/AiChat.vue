@@ -202,6 +202,15 @@
               v-if="getCurrentAssistant().type === 'rag'"
               type="button"
               class="apple-pill-btn apple-btn-quiet"
+              @click="openGraphDialog"
+            >
+              图谱观测
+            </button>
+
+            <button
+              v-if="getCurrentAssistant().type === 'rag'"
+              type="button"
+              class="apple-pill-btn apple-btn-quiet"
               @click="openEvalDialog"
             >
               消融评测
@@ -492,6 +501,31 @@
                       </div>
                     </div>
                   </div>
+
+                  <!-- RAG 回答满意度反馈 -->
+                  <div
+                    v-if="getCurrentAssistant().type === 'rag' && message.role === 'assistant' && !message.isTyping && message.content"
+                    class="rag-feedback-row"
+                  >
+                    <button
+                      type="button"
+                      class="rag-feedback-btn"
+                      :class="{ active: message.feedback === 'up' }"
+                      title="回答有帮助"
+                      @click="submitMessageFeedback(index, 'up')"
+                    >
+                      👍 有帮助
+                    </button>
+                    <button
+                      type="button"
+                      class="rag-feedback-btn"
+                      :class="{ active: message.feedback === 'down' }"
+                      title="回答需改进"
+                      @click="submitMessageFeedback(index, 'down')"
+                    >
+                      👎 待改进
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -559,8 +593,8 @@
     <dialog ref="evalDialogRef" class="rag-eval-dialog" aria-labelledby="rag-eval-title">
       <div class="eval-dialog-head">
         <div>
-          <h2 id="rag-eval-title" class="eval-dialog-title">RAG 检索与生成消融评测</h2>
-          <p class="eval-dialog-sub">基于内置 28 条技术基准题，实时对比五种检索策略的命中率、MRR 与拒答能力</p>
+          <h2 id="rag-eval-title" class="eval-dialog-title">RAG 检索与声明级忠实度评测</h2>
+          <p class="eval-dialog-sub">基于内置 36 条基准题（含多跳推理与对抗陷阱），异步对比五种检索策略的 Hit@1/5、MRR、NDCG@5 与声明级忠实度</p>
         </div>
         <button type="button" class="apple-pill-btn apple-btn-quiet" @click="closeEvalDialog">关闭</button>
       </div>
@@ -568,7 +602,7 @@
       <div class="eval-controls">
         <label class="eval-checkbox-label">
           <input v-model="evalIncludeGen" type="checkbox" />
-          <span>同时抽样评测端到端回答忠实度与相关性（LLM-as-a-Judge，耗时较长）</span>
+          <span>启用原子声明级忠实度与相关性评测（LLM-as-a-Judge）</span>
         </label>
         <button
           type="button"
@@ -577,7 +611,11 @@
           @click="runRagBenchmark"
         >
           <span v-if="isEvaluating" class="spinner-inline light"></span>
-          <span>{{ isEvaluating ? '正在评测...' : '运行实时评测' }}</span>
+          <span>
+            {{ isEvaluating
+              ? `评测中 (${evalProgress.completedModes}/${evalProgress.totalModes}${evalProgress.currentMode ? ` · ${evalProgress.currentMode}` : ''})`
+              : '运行异步评测' }}
+          </span>
         </button>
       </div>
 
@@ -590,9 +628,10 @@
               <th scope="col">Hit@1</th>
               <th scope="col">Hit@5</th>
               <th scope="col">MRR@5</th>
+              <th scope="col">NDCG@5</th>
               <th scope="col">库外拒答</th>
               <th scope="col">平均耗时</th>
-              <th v-if="evalReport.includeGenerationEval" scope="col">忠实度</th>
+              <th v-if="evalReport.includeGenerationEval" scope="col">声明忠实度</th>
             </tr>
           </thead>
           <tbody>
@@ -601,16 +640,92 @@
               <td>{{ formatPercent(evalReport.results[modeKey]?.hitRateAt1) }}</td>
               <td>{{ formatPercent(evalReport.results[modeKey]?.hitRateAt5) }}</td>
               <td>{{ Number(evalReport.results[modeKey]?.mrrAt5 ?? 0).toFixed(4) }}</td>
+              <td>{{ Number(evalReport.results[modeKey]?.ndcgAt5 ?? 0).toFixed(4) }}</td>
               <td>{{ formatPercent(evalReport.results[modeKey]?.outOfDomainRejectionRate) }}</td>
               <td>{{ evalReport.results[modeKey]?.avgLatencyMs }} ms</td>
               <td v-if="evalReport.includeGenerationEval">
-                {{ evalReport.results[modeKey]?.generationMetrics?.avgFaithfulness?.toFixed(2) ?? '-' }} / 5
+                {{ formatPercent(evalReport.results[modeKey]?.generationMetrics?.avgClaimFaithfulness) }}
+                ({{ evalReport.results[modeKey]?.generationMetrics?.avgFaithfulness?.toFixed(1) ?? '-' }}/5)
               </td>
             </tr>
           </tbody>
         </table>
+
+        <div class="eval-diag-bar">
+          <button
+            type="button"
+            class="apple-pill-btn apple-btn-quiet"
+            @click="evalShowDetails = !evalShowDetails"
+          >
+            {{ evalShowDetails ? '收起逐题诊断明细' : '查看 advanced 逐题诊断明细' }}
+          </button>
+        </div>
+
+        <div v-if="evalShowDetails && advancedEvalDetails.length" class="eval-details-list">
+          <div v-for="item in advancedEvalDetails" :key="item.id" class="eval-detail-row">
+            <span class="eval-detail-id">{{ item.id }}</span>
+            <span class="eval-detail-cat">{{ item.category }}</span>
+            <span class="eval-detail-hit" :class="item.hitAt1 ? 'ok' : (item.hitAt5 ? 'warn' : 'miss')">
+              {{ item.hitAt1 ? 'Hit@1' : (item.hitAt5 ? 'Hit@5' : (item.category === 'out_of_domain' || item.category === 'negative_trap' ? 'OOD' : 'Miss')) }}
+            </span>
+            <span class="eval-detail-q">{{ item.question }}</span>
+          </div>
+        </div>
       </div>
-      <p v-else class="eval-empty-hint">点击上方“运行实时评测”即可在当前 Elasticsearch 知识库索引上运行完整对照实验。</p>
+      <p v-else class="eval-empty-hint">点击上方“运行异步评测”即可在当前 Elasticsearch 知识库索引上运行完整对照实验。</p>
+    </dialog>
+
+    <!-- 知识图谱与 LLMOps 运行时观测弹窗 -->
+    <dialog ref="graphDialogRef" class="rag-eval-dialog" aria-labelledby="rag-graph-title">
+      <div class="eval-dialog-head">
+        <div>
+          <h2 id="rag-graph-title" class="eval-dialog-title">Light GraphRAG 实体图谱与 LLMOps 观测</h2>
+          <p class="eval-dialog-sub">展示个人知识库跨文档实体关系及实时检索/生成延迟、缓存命中率与反馈满意度</p>
+        </div>
+        <button type="button" class="apple-pill-btn apple-btn-quiet" @click="closeGraphDialog">关闭</button>
+      </div>
+
+      <div v-if="ragMetrics" class="llmops-metrics-grid">
+        <div class="llmops-metric-card">
+          <span class="llmops-label">累计检索</span>
+          <strong class="llmops-value">{{ ragMetrics.totalRetrievals ?? 0 }} 次</strong>
+        </div>
+        <div class="llmops-metric-card">
+          <span class="llmops-label">检索缓存命中率</span>
+          <strong class="llmops-value">{{ formatPercent(ragMetrics.cacheHitRate) }}</strong>
+        </div>
+        <div class="llmops-metric-card">
+          <span class="llmops-label">P95 检索耗时</span>
+          <strong class="llmops-value">{{ ragMetrics.p95RetrievalMs ?? 0 }} ms</strong>
+        </div>
+        <div class="llmops-metric-card">
+          <span class="llmops-label">平均首字延迟 (TTFT)</span>
+          <strong class="llmops-value">{{ ragMetrics.avgTtftMs ?? 0 }} ms</strong>
+        </div>
+        <div class="llmops-metric-card">
+          <span class="llmops-label">用户满意度</span>
+          <strong class="llmops-value">{{ formatPercent(ragMetrics.satisfactionRate) }}</strong>
+        </div>
+      </div>
+
+      <div v-if="ragGraph && ragGraph.nodes && ragGraph.nodes.length" class="graph-preview-box">
+        <h3 class="graph-section-title">核心实体节点（Top {{ ragGraph.nodes.length }}）</h3>
+        <div class="graph-node-cloud">
+          <span v-for="node in ragGraph.nodes" :key="node.id" class="graph-node-pill">
+            {{ node.id }} <em>({{ node.degree }})</em>
+          </span>
+        </div>
+        <h3 class="graph-section-title">跨文档关联边（{{ ragGraph.edgeCount ?? 0 }} 条）</h3>
+        <div class="graph-edges-list">
+          <div v-for="(edge, idx) in (ragGraph.edges || []).slice(0, 20)" :key="idx" class="graph-edge-row">
+            <span class="edge-entity">{{ edge.source }}</span>
+            <span class="edge-rel">{{ edge.relation }}</span>
+            <span class="edge-entity">{{ edge.target }}</span>
+            <span class="edge-doc">《{{ edge.sourceFilename }}》</span>
+          </div>
+        </div>
+      </div>
+      <p v-else class="eval-empty-hint">暂无知识图谱实体数据，请先上传文档或同步站内文章后刷新查看。</p>
     </dialog>
   </div>
 </template>
@@ -761,9 +876,15 @@ const serverWaitingStage = ref('')
 const ragDocuments = ref([])
 const ragFileInput = ref(null)
 const evalDialogRef = ref(null)
+const graphDialogRef = ref(null)
 const isEvaluating = ref(false)
 const evalIncludeGen = ref(false)
+const evalShowDetails = ref(false)
+const evalProgress = ref({ completedModes: 0, totalModes: 5, currentMode: '' })
 const evalReport = ref(null)
+const ragGraph = ref(null)
+const ragMetrics = ref(null)
+let evalPollTimer = null
 
 const formatDocTypeShort = (docType) => {
   if (docType === 'article') return '文章'
@@ -787,28 +908,103 @@ const formatModeBadge = (mode, rerankApplied) => {
 
 const formatPercent = (val) => `${(Number(val ?? 0) * 100).toFixed(1)}%`
 
+const advancedEvalDetails = computed(() => {
+  return evalReport.value?.results?.advanced?.details || []
+})
+
 const openEvalDialog = () => {
   evalDialogRef.value?.showModal()
 }
 
 const closeEvalDialog = () => {
+  if (evalPollTimer) {
+    clearTimeout(evalPollTimer)
+    evalPollTimer = null
+  }
   evalDialogRef.value?.close()
 }
 
+const openGraphDialog = async () => {
+  graphDialogRef.value?.showModal()
+  try {
+    const [graphRes, metricsRes] = await Promise.all([
+      aiAPI.getRagGraph(60),
+      aiAPI.getRagMetrics()
+    ])
+    ragGraph.value = graphRes
+    ragMetrics.value = metricsRes
+  } catch (error) {
+    showNotification('加载图谱与观测数据失败', 'danger')
+  }
+}
+
+const closeGraphDialog = () => {
+  graphDialogRef.value?.close()
+}
+
+const submitMessageFeedback = async (msgIndex, rating) => {
+  const target = messages.value[msgIndex]
+  if (!target || target.feedback === rating) return
+  try {
+    await aiAPI.submitRagFeedback({
+      conversationId: ragConversationId.value,
+      messageIndex: msgIndex,
+      rating
+    })
+    target.feedback = rating
+    showNotification(rating === 'up' ? '感谢你的肯定！' : '已记录反馈，将用于检索优化', 'success')
+  } catch (error) {
+    showNotification('反馈提交失败', 'danger')
+  }
+}
+
 const runRagBenchmark = async () => {
+  if (evalPollTimer) {
+    clearTimeout(evalPollTimer)
+    evalPollTimer = null
+  }
   try {
     isEvaluating.value = true
-    evalReport.value = await aiAPI.evaluateRag({
+    evalShowDetails.value = false
+    evalProgress.value = { completedModes: 0, totalModes: 5, currentMode: 'bm25' }
+    const job = await aiAPI.startAsyncRagEvaluation({
       modes: ['bm25', 'naive', 'hybrid', 'rerank', 'advanced'],
       topK: 5,
       includeGenerationEval: evalIncludeGen.value,
-      generationSampleLimit: 4
+      generationSampleLimit: 6
     })
-    showNotification('RAG 消融评测完成', 'success')
+    if (!job?.jobId) {
+      throw new Error('未获取到评测任务ID')
+    }
+    const poll = async () => {
+      try {
+        const status = await aiAPI.getRagEvaluationJob(job.jobId)
+        evalProgress.value = {
+          completedModes: status.completedModes ?? 0,
+          totalModes: status.totalModes ?? 5,
+          currentMode: status.currentMode || ''
+        }
+        if (status.status === 'COMPLETED') {
+          evalReport.value = status.report
+          isEvaluating.value = false
+          showNotification('RAG 消融评测完成', 'success')
+          return
+        }
+        if (status.status === 'FAILED') {
+          isEvaluating.value = false
+          showNotification('评测执行失败：' + (status.error || '未知错误'), 'danger')
+          return
+        }
+        evalPollTimer = setTimeout(poll, 1200)
+      } catch (pollErr) {
+        isEvaluating.value = false
+        showNotification('轮询评测进度失败：' + (pollErr.message || '请稍后重试'), 'danger')
+      }
+    }
+    evalPollTimer = setTimeout(poll, 1000)
   } catch (error) {
-    showNotification('评测执行失败：' + (error?.data?.message || error.message || '请确认已登录且 ES 已启动'), 'danger')
-  } finally {
     isEvaluating.value = false
+    showNotification('评测执行失败：' + (error?.data?.message || error.message || '请确认已登录且 ES 已启动'), 'danger')
   }
 }
 
@@ -1804,6 +2000,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopWaitingTimer()
+  if (evalPollTimer) {
+    clearTimeout(evalPollTimer)
+    evalPollTimer = null
+  }
   activeStreamController?.abort()
   activeStreamController = null
   if (notificationTimer) {
@@ -3552,4 +3752,138 @@ watch(messages, () => {
   font-size: 0.84rem;
   color: #6e6e73;
 }
+
+.rag-feedback-row {
+  display: flex;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+
+.rag-feedback-btn {
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.72);
+  color: #6e6e73;
+  font-size: 0.74rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.rag-feedback-btn.active {
+  background: rgba(0, 113, 227, 0.12);
+  border-color: rgba(0, 113, 227, 0.35);
+  color: #0071e3;
+  font-weight: 600;
+}
+
+.eval-diag-bar {
+  margin-top: 12px;
+}
+
+.eval-details-list {
+  margin-top: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.eval-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.03);
+  font-size: 0.78rem;
+}
+
+.eval-detail-id { font-weight: 700; color: #1d1d1f; }
+.eval-detail-cat { color: #6e6e73; font-size: 0.72rem; }
+.eval-detail-hit {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.eval-detail-hit.ok { background: #dcfce7; color: #166534; }
+.eval-detail-hit.warn { background: #fef3c7; color: #92400e; }
+.eval-detail-hit.miss { background: #fee2e2; color: #991b1b; }
+.eval-detail-q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.llmops-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.llmops-metric-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(0, 113, 227, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.llmops-label { font-size: 0.74rem; color: #6e6e73; }
+.llmops-value { font-size: 1.05rem; color: #1d1d1f; }
+
+.graph-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.graph-section-title {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.graph-node-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.graph-node-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 113, 227, 0.1);
+  color: #0066cc;
+  font-size: 0.75rem;
+}
+
+.graph-edges-list {
+  max-height: 200px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.graph-edge-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.03);
+  font-size: 0.78rem;
+}
+
+.edge-entity { font-weight: 600; color: #1d1d1f; }
+.edge-rel {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(217, 119, 6, 0.14);
+  color: #92400e;
+  font-size: 0.7rem;
+}
+.edge-doc { margin-inline-start: auto; color: #6e6e73; font-size: 0.72rem; }
 </style>

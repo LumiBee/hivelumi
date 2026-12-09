@@ -225,13 +225,56 @@ export const aiAPI = {
     })
   },
 
-  // 执行 RAG 多策略消融与端到端生成评测
+  // 执行 RAG 多策略消融与端到端生成评测（同步）
   evaluateRag: async ({ modes = ['bm25', 'naive', 'hybrid', 'rerank', 'advanced'], topK = 5, includeGenerationEval = false, generationSampleLimit = 4 } = {}) => {
     return request({
       url: '/ai/rag/evaluate',
       method: 'post',
       data: { modes, topK, includeGenerationEval, generationSampleLimit },
       timeout: 180000
+    })
+  },
+
+  // 异步发起 RAG 消融评测任务
+  startAsyncRagEvaluation: async ({ modes = ['bm25', 'naive', 'hybrid', 'rerank', 'advanced'], topK = 5, includeGenerationEval = false, generationSampleLimit = 6 } = {}) => {
+    return request({
+      url: '/ai/rag/evaluate/async',
+      method: 'post',
+      data: { modes, topK, includeGenerationEval, generationSampleLimit }
+    })
+  },
+
+  // 轮询异步评测任务状态与结果
+  getRagEvaluationJob: async (jobId) => {
+    return request({
+      url: `/ai/rag/evaluate/jobs/${encodeURIComponent(jobId)}`,
+      method: 'get'
+    })
+  },
+
+  // 查询当前用户的轻量知识图谱摘要
+  getRagGraph: async (limit = 60) => {
+    return request({
+      url: '/ai/rag/graph',
+      method: 'get',
+      params: { limit }
+    })
+  },
+
+  // 查询 RAG 运行时 LLMOps 观测摘要
+  getRagMetrics: async () => {
+    return request({
+      url: '/ai/rag/metrics',
+      method: 'get'
+    })
+  },
+
+  // 提交 RAG 回答满意度反馈
+  submitRagFeedback: async ({ conversationId, messageIndex, rating, comment = '' }) => {
+    return request({
+      url: '/ai/rag/feedback',
+      method: 'post',
+      data: { conversationId, messageIndex, rating, comment }
     })
   }
 }
