@@ -46,6 +46,41 @@
 
         <!-- Search Results -->
         <div v-else-if="searchResults.length > 0" class="search-results-container">
+          <!-- AI 搜索概览卡片 -->
+          <div class="ai-overview-card">
+            <div class="ai-overview-header">
+              <div class="ai-overview-title-group">
+                <i class="fas fa-wand-magic-sparkles ai-overview-icon"></i>
+                <span class="ai-overview-title">AI 搜索概览</span>
+              </div>
+              <button
+                v-if="!aiOverview && !overviewLoading"
+                type="button"
+                class="ai-overview-trigger"
+                @click="fetchAiOverview"
+              >
+                生成综合解答
+              </button>
+            </div>
+            <div v-if="overviewLoading" class="ai-overview-loading">
+              <span class="overview-dot-pulse"></span>
+              <span>正在综合站内相关文章生成要点概览...</span>
+            </div>
+            <div v-else-if="aiOverview" class="ai-overview-body">
+              <p class="ai-overview-summary">{{ aiOverview.summary }}</p>
+              <div v-if="aiOverview.sources && aiOverview.sources.length" class="ai-overview-sources">
+                <router-link
+                  v-for="src in aiOverview.sources"
+                  :key="src.articleId || src.index"
+                  :to="src.slug ? `/article/${src.slug}` : '/search'"
+                  class="ai-overview-source-pill"
+                >
+                  [{{ src.index }}] {{ src.title }}
+                </router-link>
+              </div>
+            </div>
+          </div>
+
           <div class="results-header">
             <h3 class="results-title">
               找到 <span class="results-count">{{ searchResults.length }}</span> 个结果
@@ -163,6 +198,8 @@ const router = useRouter()
 const searchQuery = ref('')
 const searchResults = ref([])
 const loading = ref(false)
+const aiOverview = ref(null)
+const overviewLoading = ref(false)
 const sortBy = ref('relevance')
 const isDropdownOpen = ref(false)
 const currentSort = ref('relevance')
@@ -187,11 +224,15 @@ const handleSearchInput = () => {
 // 执行搜索
 const performSearch = async () => {
   if (!searchQuery.value.trim()) return
-  
+
   loading.value = true
+  aiOverview.value = null
   try {
     const response = await articleAPI.searchArticles(searchQuery.value)
     searchResults.value = response || []
+    if (searchResults.value.length > 0) {
+      fetchAiOverview()
+    }
   } catch (error) {
     console.error('搜索失败:', error)
     searchResults.value = []
@@ -200,10 +241,27 @@ const performSearch = async () => {
   }
 }
 
+const fetchAiOverview = async () => {
+  const q = searchQuery.value.trim()
+  if (!q || overviewLoading.value) return
+  overviewLoading.value = true
+  try {
+    const res = await articleAPI.getSearchOverview(q)
+    if (res && res.summary) {
+      aiOverview.value = res
+    }
+  } catch (error) {
+    console.debug('AI 搜索概览暂不可用:', error)
+  } finally {
+    overviewLoading.value = false
+  }
+}
+
 // 清除搜索
 const clearSearch = () => {
   searchQuery.value = ''
   searchResults.value = []
+  aiOverview.value = null
   router.push({ name: 'Search' })
 }
 
@@ -908,5 +966,103 @@ onUnmounted(() => {
   to {
     transform: rotate(360deg);
   }
+}
+
+.ai-overview-card {
+  margin-bottom: 1.5rem;
+  padding: 1.15rem 1.35rem;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 193, 7, 0.32);
+  box-shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.12);
+}
+
+.ai-overview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 0.6rem;
+}
+
+.ai-overview-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-overview-icon {
+  color: #d97706;
+}
+
+.ai-overview-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #1e293b;
+}
+
+.ai-overview-trigger {
+  border: none;
+  background: rgba(255, 193, 7, 0.18);
+  color: #92400e;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.ai-overview-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: #64748b;
+}
+
+.overview-dot-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.ai-overview-summary {
+  margin: 0 0 0.75rem;
+  font-size: 0.93rem;
+  line-height: 1.65;
+  color: #334155;
+  white-space: pre-line;
+}
+
+.ai-overview-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-overview-source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(241, 245, 249, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 0.78rem;
+  color: #1e293b;
+  text-decoration: none;
+  transition: background 0.18s ease;
+}
+
+.ai-overview-source-pill:hover {
+  background: rgba(254, 243, 199, 0.8);
 }
 </style>

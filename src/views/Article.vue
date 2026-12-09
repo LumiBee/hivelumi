@@ -188,11 +188,90 @@
         <div class="dock-divider"></div>
 
         <!-- 目录 (Toggle Drawer) -->
-        <button class="dock-item" @click="showToc = !showToc" :class="{ 'active': showToc }">
+        <button class="dock-item" @click="toggleTocDrawer" :class="{ 'active': showToc }" title="文章目录">
           <i class="fas fa-list-ul"></i>
+        </button>
+
+        <!-- AI 伴读助手 (Toggle Companion Drawer) -->
+        <button class="dock-item" @click="toggleCompanionDrawer" :class="{ 'active': showCompanion }" title="AI 伴读助手">
+          <i class="fas fa-wand-magic-sparkles"></i>
         </button>
       </LiquidGlass>
     </div>
+
+    <!-- 6.5 AI 文章伴读抽屉 -->
+    <transition name="slide-fade">
+      <aside class="toc-drawer companion-drawer glass-panel" v-show="showCompanion">
+        <div class="toc-header">
+          <h3>AI 伴读 · 问本文</h3>
+          <button @click="showCompanion = false" class="toc-close-btn" title="关闭伴读">
+            <i class="fas fa-chevron-right"></i>
+          </button>
+        </div>
+
+        <div class="companion-quick-prompts" v-if="companionMessages.length === 0">
+          <button
+            v-for="q in companionQuickQuestions"
+            :key="q"
+            type="button"
+            class="companion-prompt-chip"
+            @click="askCompanion(q)"
+          >
+            {{ q }}
+          </button>
+        </div>
+
+        <div class="companion-messages" ref="companionScrollRef">
+          <div
+            v-for="(msg, idx) in companionMessages"
+            :key="idx"
+            class="companion-msg"
+            :class="msg.role"
+          >
+            <div class="companion-msg-body" v-html="renderCompanionText(msg.content)"></div>
+            <div v-if="msg.citations && msg.citations.length" class="companion-citations">
+              <span
+                v-for="cit in msg.citations"
+                :key="cit.index"
+                class="companion-cit-tag"
+                :title="cit.snippet"
+              >
+                [{{ cit.index }}] {{ cit.sectionTitle || '正文片段' }}
+              </span>
+            </div>
+          </div>
+          <div v-if="companionLoading && (!companionMessages.length || !companionMessages[companionMessages.length - 1].content)" class="companion-loading">
+            正在阅读并分析本文...
+          </div>
+        </div>
+
+        <form class="companion-input-row" @submit.prevent="askCompanion()">
+          <input
+            v-model="companionInput"
+            type="text"
+            class="companion-input"
+            placeholder="针对本文提问..."
+            :disabled="companionLoading"
+          />
+          <button
+            v-if="companionLoading"
+            type="button"
+            class="companion-send-btn stop"
+            @click="stopCompanion"
+          >
+            停止
+          </button>
+          <button
+            v-else
+            type="submit"
+            class="companion-send-btn"
+            :disabled="!companionInput.trim()"
+          >
+            发送
+          </button>
+        </form>
+      </aside>
+    </transition>
 
     <!-- 6. 智能目录抽屉 (侧边弹出) -->
     <transition name="slide-fade">
@@ -248,6 +327,8 @@ import { useAuthStore } from '@/store/auth'
 import { articleAPI } from '@/api/article'
 import { userAPI } from '@/api/user'
 import { favoriteAPI } from '@/api/favorite'
+import request from '@/api/config'
+import tokenManager from '@/utils/token-manager'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import FavoriteModal from '@/components/FavoriteModal.vue'
@@ -271,6 +352,18 @@ const readingProgress = ref(0)
 const showDock = ref(true)
 // 默认在宽屏下打开目录
 const showToc = ref(window.innerWidth > 1200)
+const showCompanion = ref(false)
+const companionMessages = ref([])
+const companionInput = ref('')
+const companionLoading = ref(false)
+const companionScrollRef = ref(null)
+const companionConvId = ref(`article_${Date.now()}`)
+let companionAbortController = null
+const companionQuickQuestions = [
+  '总结本文的核心观点',
+  '提炼文中的关键技术要点',
+  '解释核心实现细节与注意事项'
+]
 const activeHeading = ref('')
 const isZoomed = ref(false)
 const zoomedImageSrc = ref('')
@@ -491,6 +584,124 @@ const scrollToComments = () => {
   document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth' })
 }
 
+const toggleTocDrawer = () => {
+  showToc.value = !showToc.value
+  if (showToc.value) {
+    showCompanion.value = false
+  }
+}
+
+const toggleCompanionDrawer = () => {
+  showCompanion.value = !showCompanion.value
+  if (showCompanion.value) {
+    showToc.value = false
+  }
+}
+
+const renderCompanionText = (text) => {
+  if (!text) return ''
+  return DOMPurify.sanitize(marked.parse(String(text)))
+}
+
+const stopCompanion = () => {
+  companionAbortController?.abort()
+  companionAbortController = null
+  companionLoading.value = false
+}
+
+const askCompanion = async (preset) => {
+  if (!checkAuth()) return
+  const q = (typeof preset === 'string' ? preset : companionInput.value).trim()
+  if (!q || companionLoading.value || !article.value?.articleId) return
+
+  companionInput.value = ''
+  companionMessages.value.push({ role: 'user', content: q })
+  const assistantIdx = companionMessages.value.push({ role: 'assistant', content: '', citations: [] }) - 1
+  companionLoading.value = true
+
+  companionAbortController?.abort()
+  companionAbortController = new AbortController()
+
+  try {
+    const baseURL = request.defaults.baseURL || '/api'
+    const url = `${baseURL}/ai/rag/chat/stream?question=${encodeURIComponent(q)}&articleId=${encodeURIComponent(article.value.articleId)}&mode=advanced&conversationId=${encodeURIComponent(companionConvId.value)}`
+    const token = tokenManager.getToken()
+    const headers = { Accept: 'text/event-stream', 'Cache-Control': 'no-cache' }
+    if (token) headers.Authorization = `Bearer ${token}`
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+      signal: companionAbortController.signal
+    })
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let currentEvent = 'message'
+    let dataLines = []
+
+    const flush = async () => {
+      if (!dataLines.length) {
+        currentEvent = 'message'
+        return
+      }
+      const payload = dataLines.join('\n')
+      const evt = currentEvent
+      dataLines = []
+      currentEvent = 'message'
+      if (payload === '[DONE]') return
+      if (evt === 'citations') {
+        try {
+          const parsed = JSON.parse(payload)
+          if (Array.isArray(parsed)) companionMessages.value[assistantIdx].citations = parsed
+        } catch {
+          // ignore
+        }
+      } else if (evt !== 'status' && evt !== 'meta') {
+        companionMessages.value[assistantIdx].content += payload
+        await nextTick()
+        if (companionScrollRef.value) {
+          companionScrollRef.value.scrollTop = companionScrollRef.value.scrollHeight
+        }
+      }
+    }
+
+    let reading = true
+    while (reading) {
+      const { done, value } = await reader.read()
+      if (done) {
+        reading = false
+        break
+      }
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+      for (const raw of lines) {
+        const line = raw.replace(/\r$/, '')
+        if (line === '') {
+          await flush()
+        } else if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim()
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5))
+        }
+      }
+    }
+    await flush()
+  } catch (err) {
+    if (err?.name !== 'AbortError') {
+      companionMessages.value[assistantIdx].content = '抱歉，伴读助手暂时无法响应，请稍后再试。'
+    }
+  } finally {
+    companionLoading.value = false
+  }
+}
+
 const formatDate = (date) => {
   if (!date) return ''
   const d = new Date(date)
@@ -563,11 +774,17 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopCompanion()
   window.removeEventListener('scroll', handleScroll)
 })
 
 watch(() => route.params.slug, (newSlug) => {
-  if (newSlug) loadArticleData()
+  if (newSlug) {
+    stopCompanion()
+    companionMessages.value = []
+    companionConvId.value = `article_${Date.now()}`
+    loadArticleData()
+  }
 })
 </script>
 
@@ -1440,5 +1657,137 @@ watch(() => route.params.slug, (newSlug) => {
   
   .argon-card { padding: 20px; }
   .post-content { font-size: 1.15rem; }
+}
+
+.companion-drawer {
+  width: 340px;
+  top: 96px;
+  max-height: calc(100vh - 236px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 1200px) {
+  .toc-drawer.companion-drawer {
+    top: auto;
+    bottom: 136px;
+    max-height: calc(100vh - 236px);
+  }
+}
+
+@media (max-width: 768px) {
+  .toc-drawer.companion-drawer {
+    right: 16px;
+    left: 16px;
+    width: auto;
+    max-width: none;
+    top: 84px;
+    bottom: 130px;
+    height: auto;
+    max-height: none;
+    border-radius: 18px;
+    visibility: visible;
+  }
+}
+
+.companion-quick-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.companion-prompt-chip {
+  text-align: left;
+  border: 1px solid rgba(255, 193, 7, 0.35);
+  background: rgba(255, 255, 255, 0.72);
+  color: #334155;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.companion-prompt-chip:hover {
+  background: rgba(254, 243, 199, 0.7);
+}
+
+.companion-messages {
+  flex: 1;
+  min-height: 180px;
+  max-height: 48vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.companion-msg {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.companion-msg.user {
+  align-self: flex-end;
+  background: rgba(255, 193, 7, 0.22);
+  color: #1e293b;
+}
+
+.companion-msg.assistant {
+  background: rgba(248, 250, 252, 0.9);
+  color: #1e293b;
+}
+
+.companion-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.companion-cit-tag {
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 113, 227, 0.1);
+  color: #0066cc;
+}
+
+.companion-loading {
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.companion-input-row {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.companion-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 0.85rem;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.companion-send-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 7px 12px;
+  background: var(--hive-gold);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.companion-send-btn.stop {
+  background: #ef4444;
 }
 </style>

@@ -94,6 +94,19 @@ export const articleAPI = {
   },
 
   /**
+   * 获取 AI 搜索综合概览
+   * @param {string} query - 搜索关键词
+   */
+  getSearchOverview(query) {
+    return request({
+      url: '/search/overview',
+      method: 'get',
+      params: { query },
+      timeout: 45000
+    })
+  },
+
+  /**
    * 切换文章点赞状态
    * @param {number} articleId - 文章ID
    */

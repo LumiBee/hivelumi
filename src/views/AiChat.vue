@@ -411,6 +411,20 @@
                   :class="message.role === 'user' ? 'bubble-user' : 'bubble-ai'"
                 >
                   <div
+                    v-if="message.agentSteps && message.agentSteps.length > 0"
+                    class="agent-trace-row"
+                  >
+                    <span
+                      v-for="(stepItem, sIdx) in message.agentSteps"
+                      :key="sIdx"
+                      class="agent-trace-pill"
+                      :title="stepItem.preview || stepItem.label"
+                    >
+                      <i class="fas fa-wrench" aria-hidden="true"></i>
+                      {{ stepItem.label }}
+                    </span>
+                  </div>
+                  <div
                     v-if="message.content"
                     class="message-markdown"
                     :class="{ 'is-streaming': message.isTyping }"
@@ -1414,7 +1428,6 @@ const callJavaGuiderAPI = async (message, conversationId) => {
 
     if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
-      loadRagConversations()
     }
   } catch (error) {
     if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
@@ -1447,25 +1460,84 @@ const callManusAPI = async (message) => {
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  let aiResponse = ''
   let accumulatedData = ''
+  let currentEvent = 'message'
+  let eventDataLines = []
 
   messages.value.pop()
   const msgIdx = messages.value.push({
     role: 'assistant',
     content: '',
+    agentSteps: [],
     isTyping: true,
     timestamp: new Date()
   }) - 1
 
-  const appendChunk = async (text) => {
-    const step = 3
-    for (let i = 0; i < text.length; i += step) {
-      if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
-      aiResponse += text.slice(i, i + step)
-      messages.value[msgIdx].content = aiResponse
+  const flushEvent = async () => {
+    if (eventDataLines.length === 0 || myEpoch !== streamEpoch || !messages.value[msgIdx]) {
+      eventDataLines = []
+      currentEvent = 'message'
+      return
+    }
+    const payload = eventDataLines.join('\n')
+    const eventName = currentEvent
+    eventDataLines = []
+    currentEvent = 'message'
+
+    if (payload === '[DONE]') return
+
+    if (eventName === 'status') {
+      try {
+        const status = JSON.parse(payload)
+        if (status?.message) serverWaitingStage.value = status.message
+      } catch {
+        // ignore malformed status
+      }
+      return
+    }
+
+    if (eventName === 'tool_call') {
+      try {
+        const info = JSON.parse(payload)
+        const tools = Array.isArray(info?.tools) ? info.tools.join(', ') : 'tool'
+        serverWaitingStage.value = `正在调用工具：${tools}...`
+        messages.value[msgIdx].agentSteps.push({ label: `调用 ${tools}`, preview: '' })
+      } catch {
+        // ignore
+      }
+      return
+    }
+
+    if (eventName === 'tool_result') {
+      try {
+        const info = JSON.parse(payload)
+        const steps = messages.value[msgIdx].agentSteps
+        if (steps.length > 0 && info?.preview) {
+          steps[steps.length - 1].preview = info.preview
+        }
+      } catch {
+        // ignore
+      }
+      return
+    }
+
+    if (eventName === 'delta') {
+      try {
+        const parsed = JSON.parse(payload)
+        if (typeof parsed?.text === 'string') {
+          messages.value[msgIdx].content += parsed.text
+          await scrollToBottom()
+          return
+        }
+      } catch {
+        // fallback to plain text below
+      }
+    }
+
+    const processed = processManusResponse(payload)
+    if (processed) {
+      messages.value[msgIdx].content += processed
       await scrollToBottom()
-      await new Promise((resolve) => setTimeout(resolve, 12))
     }
   }
 
@@ -1486,42 +1558,20 @@ const callManusAPI = async (message) => {
       for (const rawLine of lines) {
         if (myEpoch !== streamEpoch) break
         const line = rawLine.replace(/\r$/, '')
+        if (line === '') {
+          await flushEvent()
+          continue
+        }
+        if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim()
+          continue
+        }
         if (line.startsWith('data:')) {
-          const data = line.slice(5)
-          if (data === '[DONE]') continue
-          if (data === '') {
-            await appendChunk('\n')
-            continue
-          }
-          const processedData = processManusResponse(data)
-          if (processedData) {
-            await appendChunk(processedData + '\n')
-          }
-        } else if (line.startsWith('message ')) {
-          const data = line.slice(8)
-          const processedData = processManusResponse(data)
-          if (processedData) {
-            await appendChunk(processedData + '\n')
-          }
+          eventDataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5))
         }
       }
     }
-
-    if (myEpoch === streamEpoch && accumulatedData.trim()) {
-      const lines = accumulatedData.split('\n')
-      for (const rawLine of lines) {
-        const line = rawLine.replace(/\r$/, '')
-        if (line.startsWith('data:')) {
-          const data = line.slice(5)
-          if (data && data !== '[DONE]') {
-            const processedData = processManusResponse(data)
-            if (processedData) {
-              await appendChunk(processedData)
-            }
-          }
-        }
-      }
-    }
+    await flushEvent()
   } catch (error) {
     if (error?.name !== 'AbortError' && myEpoch === streamEpoch) {
       throw error
@@ -1534,7 +1584,6 @@ const callManusAPI = async (message) => {
     }
     if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
-      loadRagConversations()
     }
   }
 }
@@ -3317,6 +3366,25 @@ watch(messages, () => {
 
 .citation-article-link:hover {
   background: rgba(0, 113, 227, 0.18);
+}
+
+.agent-trace-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-end: 8px;
+}
+
+.agent-trace-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(0, 113, 227, 0.08);
+  color: #0066cc;
+  font-size: 0.72rem;
+  font-weight: 500;
 }
 
 .citation-snippet {

@@ -5,8 +5,8 @@ import { resolve } from 'path'
 export default defineConfig(({ mode }) => {
   // 根据环境变量获取后端地址
   const getBackendUrl = () => {
-    // 优先使用环境变量中的API地址
-    const envApiUrl = process.env.VITE_API_URL
+    // 优先使用环境变量中的API/代理地址
+    const envApiUrl = process.env.VITE_PROXY_TARGET || process.env.VITE_API_URL
     if (envApiUrl) {
       // 如果环境变量包含完整URL，仅移除末尾的 /api
       if (envApiUrl.includes('/api')) {
