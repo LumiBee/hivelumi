@@ -65,6 +65,38 @@
           </button>
         </nav>
 
+        <div v-if="!sidebarCollapsed && getCurrentAssistant().type === 'rag' && ragConversations.length > 0" class="sidebar-history">
+          <div class="sidebar-history-header">
+            <span>历史会话</span>
+          </div>
+          <div class="sidebar-history-list custom-scroller">
+            <div
+              v-for="conv in ragConversations"
+              :key="conv.conversationId"
+              class="history-item"
+              :class="{ active: conv.conversationId === ragConversationId }"
+            >
+              <button
+                type="button"
+                class="history-select-btn"
+                :title="conv.title"
+                @click="loadConversationMessages(conv.conversationId)"
+              >
+                <span class="history-title">{{ conv.title || '历史对话' }}</span>
+              </button>
+              <button
+                type="button"
+                class="history-delete-btn"
+                title="删除会话"
+                aria-label="删除会话"
+                @click.stop="removeRagConversation(conv.conversationId)"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div v-if="!sidebarCollapsed" class="sidebar-footer">
           <div class="sidebar-status-pill">
             <span class="status-dot-live" :class="{ busy: isLoading }"></span>
@@ -433,6 +465,14 @@
                           <span v-if="item.pageNumber" class="citation-meta">第 {{ item.pageNumber }} 页</span>
                           <span v-else-if="item.sectionTitle" class="citation-meta">{{ item.sectionTitle }}</span>
                           <span v-if="item.score != null" class="citation-score">相关度 {{ item.score }}</span>
+                          <button
+                            v-if="item.articleId"
+                            type="button"
+                            class="citation-article-link"
+                            @click="openCitedArticle(item.articleId)"
+                          >
+                            阅读原文
+                          </button>
                         </div>
                         <p class="citation-snippet">{{ item.snippet }}</p>
                       </div>
@@ -565,7 +605,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { useRouter } from 'vue-router'
-import { aiAPI } from '@/api'
+import { aiAPI, articleAPI } from '@/api'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import tokenManager from '@/utils/token-manager'
@@ -671,13 +711,39 @@ const aiAssistants = ref([
   }
 ])
 
+const RAG_CONV_STORAGE_KEY = 'hive_rag_conversation_id'
+const JAVA_CONV_STORAGE_KEY = 'hive_java_conversation_id'
+
+const getOrInitConversationId = (storageKey, prefix) => {
+  try {
+    const saved = localStorage.getItem(storageKey)
+    if (saved) return saved
+    const created = `${prefix}_${Date.now()}`
+    localStorage.setItem(storageKey, created)
+    return created
+  } catch {
+    return `${prefix}_${Date.now()}`
+  }
+}
+
+const persistConversationId = (storageKey, id) => {
+  try {
+    localStorage.setItem(storageKey, id)
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const isUploading = ref(false)
 const isSyncingArticles = ref(false)
 const isDraggingRag = ref(false)
 const uploadedFileName = ref(null)
 const useGlobalKnowledgeBase = ref(false)
 const ragMode = ref('advanced')
-const ragConversationId = ref(`rag_${Date.now()}`)
+const ragConversationId = ref(getOrInitConversationId(RAG_CONV_STORAGE_KEY, 'rag'))
+const javaConversationId = ref(getOrInitConversationId(JAVA_CONV_STORAGE_KEY, 'java'))
+const ragConversations = ref([])
+const serverWaitingStage = ref('')
 const ragDocuments = ref([])
 const ragFileInput = ref(null)
 const evalDialogRef = ref(null)
@@ -748,10 +814,71 @@ const loadRagDocuments = async () => {
   }
 }
 
+const loadRagConversations = async () => {
+  try {
+    ragConversations.value = await aiAPI.getRagConversations('rag', 20)
+  } catch (error) {
+    console.debug('加载历史会话列表失败:', error)
+  }
+}
+
+const loadConversationMessages = async (convId) => {
+  if (!convId) return
+  stopGeneration()
+  ragConversationId.value = convId
+  persistConversationId(RAG_CONV_STORAGE_KEY, convId)
+  try {
+    const rows = await aiAPI.getRagConversationMessages(convId)
+    messages.value = (rows || []).map((row) => ({
+      role: row.role,
+      content: row.content,
+      timestamp: row.gmtCreate ? new Date(row.gmtCreate) : new Date(),
+      rewrittenQuery: row.rewrittenQuery || '',
+      citations: Array.isArray(row.citations) ? row.citations : [],
+      citationsOpen: false
+    }))
+    await scrollToBottom()
+  } catch (error) {
+    showNotification('恢复历史会话失败：' + (error.message || '请稍后重试'), 'danger')
+  }
+}
+
+const removeRagConversation = async (convId) => {
+  try {
+    await aiAPI.deleteRagConversation(convId)
+    ragConversations.value = ragConversations.value.filter((c) => c.conversationId !== convId)
+    if (ragConversationId.value === convId) {
+      messages.value = []
+      const nextId = `rag_${Date.now()}`
+      ragConversationId.value = nextId
+      persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
+    }
+    showNotification('已删除历史会话', 'success')
+  } catch (error) {
+    showNotification('删除会话失败：' + (error.message || '请稍后重试'), 'danger')
+  }
+}
+
+const openCitedArticle = async (articleId) => {
+  if (!articleId) return
+  try {
+    const article = await articleAPI.getArticleById(articleId)
+    if (article && article.slug) {
+      router.push(`/article/${article.slug}`)
+    } else {
+      showNotification('原文章暂不可访问', 'info')
+    }
+  } catch (error) {
+    showNotification('跳转原文章失败', 'danger')
+  }
+}
+
 const selectRagDocument = (doc) => {
   uploadedFileName.value = doc.sourceName
   useGlobalKnowledgeBase.value = false
-  ragConversationId.value = `rag_${Date.now()}`
+  const nextId = `rag_${Date.now()}`
+  ragConversationId.value = nextId
+  persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
   showNotification(`已限定检索范围：《${doc.sourceName}》`, 'info')
 }
 
@@ -830,16 +957,29 @@ const selectAssistant = (assistantId) => {
   messages.value = []
   if (assistantId === 'knowledge-base') {
     loadRagDocuments()
+    loadRagConversations()
+    loadConversationMessages(ragConversationId.value)
   }
 }
 
 const clearConversation = () => {
   stopGeneration()
   messages.value = []
-  ragConversationId.value = `rag_${Date.now()}`
+  if (getCurrentAssistant().type === 'rag') {
+    const nextId = `rag_${Date.now()}`
+    ragConversationId.value = nextId
+    persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
+  } else if (getCurrentAssistant().type === 'java') {
+    const nextId = `java_${Date.now()}`
+    javaConversationId.value = nextId
+    persistConversationId(JAVA_CONV_STORAGE_KEY, nextId)
+  }
 }
 
 const waitingStageText = computed(() => {
+  if (serverWaitingStage.value) {
+    return serverWaitingStage.value
+  }
   const type = getCurrentAssistant().type
   if (type === 'rag') {
     if (ragMode.value === 'advanced') return '正在结合上下文改写查询、执行并发检索与 Rerank 精排...'
@@ -868,6 +1008,7 @@ const stopWaitingTimer = () => {
     waitingTimer = null
   }
   waitingSeconds.value = 0
+  serverWaitingStage.value = ''
 }
 
 const stopGeneration = () => {
@@ -950,7 +1091,9 @@ const resetRagDocument = () => {
   uploadedFileName.value = null
   useGlobalKnowledgeBase.value = false
   messages.value = []
-  ragConversationId.value = `rag_${Date.now()}`
+  const nextId = `rag_${Date.now()}`
+  ragConversationId.value = nextId
+  persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
 }
 
 const sendQuickMessage = (text) => {
@@ -1027,9 +1170,8 @@ const sendMessage = async () => {
 }
 
 const callAiAPI = async (assistant, message) => {
-  const conversationId = `conv_${Date.now()}`
   if (assistant.type === 'java') {
-    await callJavaGuiderAPI(message, conversationId)
+    await callJavaGuiderAPI(message, javaConversationId.value)
   } else if (assistant.type === 'general') {
     await callManusAPI(message)
   } else if (assistant.type === 'rag') {
@@ -1100,7 +1242,16 @@ const callRagAPI = async (message) => {
       currentEvent = 'message'
 
       if (payload === '[DONE]') return
-      if (eventName === 'meta') {
+      if (eventName === 'status') {
+        try {
+          const status = JSON.parse(payload)
+          if (status?.message) {
+            serverWaitingStage.value = status.message
+          }
+        } catch {
+          // ignore malformed status event
+        }
+      } else if (eventName === 'meta') {
         try {
           const meta = JSON.parse(payload)
           messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
@@ -1164,6 +1315,7 @@ const callRagAPI = async (message) => {
 
     if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
+      loadRagConversations()
     }
   } catch (error) {
     if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
@@ -1258,6 +1410,7 @@ const callJavaGuiderAPI = async (message, conversationId) => {
 
     if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
+      loadRagConversations()
     }
   } catch (error) {
     if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
@@ -1377,6 +1530,7 @@ const callManusAPI = async (message) => {
     }
     if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
+      loadRagConversations()
     }
   }
 }
@@ -1921,6 +2075,84 @@ watch(messages, () => {
 .sidebar-footer {
   padding-top: 12px;
   border-block-start: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.sidebar-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block: 10px 8px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid rgba(0, 0, 0, 0.055);
+  max-block-size: 210px;
+  min-block-size: 0;
+}
+
+.sidebar-history-header {
+  padding-inline: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #86868b;
+}
+
+.sidebar-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  min-block-size: 0;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 2px 4px;
+  transition: background 0.16s ease;
+}
+
+.history-item:hover {
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.history-item.active {
+  background: rgba(0, 113, 227, 0.12);
+}
+
+.history-select-btn {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 5px 6px;
+  font-size: 0.76rem;
+  color: #1d1d1f;
+  cursor: pointer;
+}
+
+.history-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-delete-btn {
+  border: none;
+  background: transparent;
+  color: #86868b;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+
+.history-delete-btn:hover {
+  color: #b42318;
+  background: rgba(180, 35, 24, 0.08);
 }
 
 .sidebar-status-pill {
@@ -3065,6 +3297,22 @@ watch(messages, () => {
 .citation-score {
   font-size: 0.7rem;
   color: #86868b;
+}
+
+.citation-article-link {
+  margin-inline-start: auto;
+  border: none;
+  background: rgba(0, 113, 227, 0.1);
+  color: #0071e3;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.citation-article-link:hover {
+  background: rgba(0, 113, 227, 0.18);
 }
 
 .citation-snippet {

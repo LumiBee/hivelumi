@@ -198,6 +198,33 @@ export const aiAPI = {
     })
   },
 
+  // 获取用户的 RAG 历史会话列表
+  getRagConversations: async (assistantType = 'rag', limit = 20) => {
+    const response = await request({
+      url: '/ai/rag/conversations',
+      method: 'get',
+      params: { assistantType, limit }
+    })
+    return Array.isArray(response) ? response : (response?.data || [])
+  },
+
+  // 获取指定 RAG 会话的消息记录
+  getRagConversationMessages: async (conversationId) => {
+    const response = await request({
+      url: `/ai/rag/conversations/${encodeURIComponent(conversationId)}/messages`,
+      method: 'get'
+    })
+    return Array.isArray(response) ? response : (response?.data || [])
+  },
+
+  // 删除指定 RAG 会话
+  deleteRagConversation: async (conversationId) => {
+    return request({
+      url: `/ai/rag/conversations/${encodeURIComponent(conversationId)}`,
+      method: 'delete'
+    })
+  },
+
   // 执行 RAG 多策略消融与端到端生成评测
   evaluateRag: async ({ modes = ['bm25', 'naive', 'hybrid', 'rerank', 'advanced'], topK = 5, includeGenerationEval = false, generationSampleLimit = 4 } = {}) => {
     return request({
