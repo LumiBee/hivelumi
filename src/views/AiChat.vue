@@ -1258,11 +1258,15 @@ const callRagAPI = async (message) => {
           messages.value[msgIdx].ragMode = meta.mode || ragMode.value
           messages.value[msgIdx].rerankApplied = Boolean(meta.rerankApplied)
           const parts = []
+          if (meta.routeType === 'GLOBAL_SUMMARY') parts.push('路由：全局综述')
+          else if (meta.routeType === 'EXACT_TERM') parts.push('路由：精确直通')
+          if (meta.cacheHit) parts.push('检索缓存命中')
           if (meta.rewrittenQuery) parts.push(`改写：${meta.rewrittenQuery}`)
           if (meta.vectorCandidates != null || meta.bm25Candidates != null) {
             parts.push(`向量候选 ${meta.vectorCandidates ?? 0} / BM25 候选 ${meta.bm25Candidates ?? 0}`)
           }
-          if (meta.rerankApplied) parts.push('gte-rerank-v2 精排')
+          if (meta.parentExpandedCount > 0) parts.push(`父块上下文扩展 ${meta.parentExpandedCount} 条`)
+          if (meta.rerankApplied) parts.push('Rerank 精排')
           if (meta.latencyMs != null) parts.push(`耗时 ${meta.latencyMs}ms`)
           messages.value[msgIdx].retrievalSummary = parts.join(' | ')
         } catch {
