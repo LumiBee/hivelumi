@@ -449,83 +449,13 @@
                     <span v-if="waitingSeconds > 0" class="typing-elapsed">{{ waitingSeconds }}s</span>
                   </div>
 
-                  <!-- RAG 引用溯源折叠抽屉 -->
-                  <div
-                    v-if="message.role === 'assistant' && message.citations && message.citations.length > 0"
-                    class="citations-box"
-                  >
-                    <button
-                      type="button"
-                      class="citations-toggle"
-                      :aria-expanded="Boolean(message.citationsOpen)"
-                      @click="message.citationsOpen = !message.citationsOpen"
-                    >
-                      <span class="citations-toggle-left">
-                        <span class="citations-badge">参考来源 · {{ message.citations.length }}</span>
-                        <span
-                          v-if="message.ragMode === 'advanced' || message.ragMode === 'hybrid' || message.ragMode === 'rerank'"
-                          class="rewrite-pill"
-                          :title="message.retrievalSummary || (message.rewrittenQuery ? `检索改写：${message.rewrittenQuery}` : '')"
-                        >
-                          {{ formatModeBadge(message.ragMode, message.rerankApplied) }}
-                        </span>
-                      </span>
-                      <span class="citations-chevron">{{ message.citationsOpen ? '收起' : '展开出处' }}</span>
-                    </button>
-
-                    <div v-if="message.citationsOpen" class="citations-list">
-                      <div
-                        v-for="item in message.citations"
-                        :key="item.index"
-                        class="citation-card"
-                      >
-                        <div class="citation-head">
-                          <span class="citation-index">[{{ item.index }}]</span>
-                          <span class="doc-type-tag" :class="item.docType">
-                            {{ formatDocTypeFull(item.docType) }}
-                          </span>
-                          <span class="citation-source">{{ item.sourceName }}</span>
-                          <span v-if="item.pageNumber" class="citation-meta">第 {{ item.pageNumber }} 页</span>
-                          <span v-else-if="item.sectionTitle" class="citation-meta">{{ item.sectionTitle }}</span>
-                          <span v-if="item.score != null" class="citation-score">相关度 {{ item.score }}</span>
-                          <button
-                            v-if="item.articleId"
-                            type="button"
-                            class="citation-article-link"
-                            @click="openCitedArticle(item.articleId)"
-                          >
-                            阅读原文
-                          </button>
-                        </div>
-                        <p class="citation-snippet">{{ item.snippet }}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- RAG 回答满意度反馈 -->
-                  <div
-                    v-if="getCurrentAssistant().type === 'rag' && message.role === 'assistant' && !message.isTyping && message.content"
-                    class="rag-feedback-row"
-                  >
-                    <button
-                      type="button"
-                      class="rag-feedback-btn"
-                      :class="{ active: message.feedback === 'up' }"
-                      title="回答有帮助"
-                      @click="submitMessageFeedback(index, 'up')"
-                    >
-                      👍 有帮助
-                    </button>
-                    <button
-                      type="button"
-                      class="rag-feedback-btn"
-                      :class="{ active: message.feedback === 'down' }"
-                      title="回答需改进"
-                      @click="submitMessageFeedback(index, 'down')"
-                    >
-                      👎 待改进
-                    </button>
-                  </div>
+                  <RagCitationList
+                    :message="message"
+                    :show-feedback="getCurrentAssistant().type === 'rag'"
+                    @toggle-citations="message.citationsOpen = !message.citationsOpen"
+                    @open-article="openCitedArticle"
+                    @submit-feedback="(rating) => submitMessageFeedback(index, rating)"
+                  />
                 </div>
               </div>
             </div>
@@ -589,144 +519,16 @@
       </section>
     </div>
 
-    <!-- RAG 消融实验评测原生弹窗 -->
-    <dialog ref="evalDialogRef" class="rag-eval-dialog" aria-labelledby="rag-eval-title">
-      <div class="eval-dialog-head">
-        <div>
-          <h2 id="rag-eval-title" class="eval-dialog-title">RAG 检索与声明级忠实度评测</h2>
-          <p class="eval-dialog-sub">基于内置 36 条基准题（含多跳推理与对抗陷阱），异步对比五种检索策略的 Hit@1/5、MRR、NDCG@5 与声明级忠实度</p>
-        </div>
-        <button type="button" class="apple-pill-btn apple-btn-quiet" @click="closeEvalDialog">关闭</button>
-      </div>
+    <RagEvalModal
+      ref="evalModalRef"
+      @notify="({ message, type }) => showNotification(message, type)"
+      @corpus-seeded="onIotCorpusSeeded"
+    />
 
-      <div class="eval-controls">
-        <label class="eval-checkbox-label">
-          <input v-model="evalIncludeGen" type="checkbox" />
-          <span>启用原子声明级忠实度与相关性评测（LLM-as-a-Judge）</span>
-        </label>
-        <button
-          type="button"
-          class="apple-pill-btn apple-btn-primary"
-          :disabled="isEvaluating"
-          @click="runRagBenchmark"
-        >
-          <span v-if="isEvaluating" class="spinner-inline light"></span>
-          <span>
-            {{ isEvaluating
-              ? `评测中 (${evalProgress.completedModes}/${evalProgress.totalModes}${evalProgress.currentMode ? ` · ${evalProgress.currentMode}` : ''})`
-              : '运行异步评测' }}
-          </span>
-        </button>
-      </div>
-
-      <div v-if="evalReport" class="eval-table-wrap">
-        <table class="eval-table">
-          <caption>各检索策略在 Top-{{ evalReport.topK }} 下的量化评测结果（共 {{ evalReport.caseCount }} 题）</caption>
-          <thead>
-            <tr>
-              <th scope="col">策略</th>
-              <th scope="col">Hit@1</th>
-              <th scope="col">Hit@5</th>
-              <th scope="col">MRR@5</th>
-              <th scope="col">NDCG@5</th>
-              <th scope="col">库外拒答</th>
-              <th scope="col">平均耗时</th>
-              <th v-if="evalReport.includeGenerationEval" scope="col">声明忠实度</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="modeKey in evalReport.modes" :key="modeKey">
-              <th scope="row">{{ modeKey }}</th>
-              <td>{{ formatPercent(evalReport.results[modeKey]?.hitRateAt1) }}</td>
-              <td>{{ formatPercent(evalReport.results[modeKey]?.hitRateAt5) }}</td>
-              <td>{{ Number(evalReport.results[modeKey]?.mrrAt5 ?? 0).toFixed(4) }}</td>
-              <td>{{ Number(evalReport.results[modeKey]?.ndcgAt5 ?? 0).toFixed(4) }}</td>
-              <td>{{ formatPercent(evalReport.results[modeKey]?.outOfDomainRejectionRate) }}</td>
-              <td>{{ evalReport.results[modeKey]?.avgLatencyMs }} ms</td>
-              <td v-if="evalReport.includeGenerationEval">
-                {{ formatPercent(evalReport.results[modeKey]?.generationMetrics?.avgClaimFaithfulness) }}
-                ({{ evalReport.results[modeKey]?.generationMetrics?.avgFaithfulness?.toFixed(1) ?? '-' }}/5)
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div class="eval-diag-bar">
-          <button
-            type="button"
-            class="apple-pill-btn apple-btn-quiet"
-            @click="evalShowDetails = !evalShowDetails"
-          >
-            {{ evalShowDetails ? '收起逐题诊断明细' : '查看 advanced 逐题诊断明细' }}
-          </button>
-        </div>
-
-        <div v-if="evalShowDetails && advancedEvalDetails.length" class="eval-details-list">
-          <div v-for="item in advancedEvalDetails" :key="item.id" class="eval-detail-row">
-            <span class="eval-detail-id">{{ item.id }}</span>
-            <span class="eval-detail-cat">{{ item.category }}</span>
-            <span class="eval-detail-hit" :class="item.hitAt1 ? 'ok' : (item.hitAt5 ? 'warn' : 'miss')">
-              {{ item.hitAt1 ? 'Hit@1' : (item.hitAt5 ? 'Hit@5' : (item.category === 'out_of_domain' || item.category === 'negative_trap' ? 'OOD' : 'Miss')) }}
-            </span>
-            <span class="eval-detail-q">{{ item.question }}</span>
-          </div>
-        </div>
-      </div>
-      <p v-else class="eval-empty-hint">点击上方“运行异步评测”即可在当前 Elasticsearch 知识库索引上运行完整对照实验。</p>
-    </dialog>
-
-    <!-- 知识图谱与 LLMOps 运行时观测弹窗 -->
-    <dialog ref="graphDialogRef" class="rag-eval-dialog" aria-labelledby="rag-graph-title">
-      <div class="eval-dialog-head">
-        <div>
-          <h2 id="rag-graph-title" class="eval-dialog-title">Light GraphRAG 实体图谱与 LLMOps 观测</h2>
-          <p class="eval-dialog-sub">展示个人知识库跨文档实体关系及实时检索/生成延迟、缓存命中率与反馈满意度</p>
-        </div>
-        <button type="button" class="apple-pill-btn apple-btn-quiet" @click="closeGraphDialog">关闭</button>
-      </div>
-
-      <div v-if="ragMetrics" class="llmops-metrics-grid">
-        <div class="llmops-metric-card">
-          <span class="llmops-label">累计检索</span>
-          <strong class="llmops-value">{{ ragMetrics.totalRetrievals ?? 0 }} 次</strong>
-        </div>
-        <div class="llmops-metric-card">
-          <span class="llmops-label">检索缓存命中率</span>
-          <strong class="llmops-value">{{ formatPercent(ragMetrics.cacheHitRate) }}</strong>
-        </div>
-        <div class="llmops-metric-card">
-          <span class="llmops-label">P95 检索耗时</span>
-          <strong class="llmops-value">{{ ragMetrics.p95RetrievalMs ?? 0 }} ms</strong>
-        </div>
-        <div class="llmops-metric-card">
-          <span class="llmops-label">平均首字延迟 (TTFT)</span>
-          <strong class="llmops-value">{{ ragMetrics.avgTtftMs ?? 0 }} ms</strong>
-        </div>
-        <div class="llmops-metric-card">
-          <span class="llmops-label">用户满意度</span>
-          <strong class="llmops-value">{{ formatPercent(ragMetrics.satisfactionRate) }}</strong>
-        </div>
-      </div>
-
-      <div v-if="ragGraph && ragGraph.nodes && ragGraph.nodes.length" class="graph-preview-box">
-        <h3 class="graph-section-title">核心实体节点（Top {{ ragGraph.nodes.length }}）</h3>
-        <div class="graph-node-cloud">
-          <span v-for="node in ragGraph.nodes" :key="node.id" class="graph-node-pill">
-            {{ node.id }} <em>({{ node.degree }})</em>
-          </span>
-        </div>
-        <h3 class="graph-section-title">跨文档关联边（{{ ragGraph.edgeCount ?? 0 }} 条）</h3>
-        <div class="graph-edges-list">
-          <div v-for="(edge, idx) in (ragGraph.edges || []).slice(0, 20)" :key="idx" class="graph-edge-row">
-            <span class="edge-entity">{{ edge.source }}</span>
-            <span class="edge-rel">{{ edge.relation }}</span>
-            <span class="edge-entity">{{ edge.target }}</span>
-            <span class="edge-doc">《{{ edge.sourceFilename }}》</span>
-          </div>
-        </div>
-      </div>
-      <p v-else class="eval-empty-hint">暂无知识图谱实体数据，请先上传文档或同步站内文章后刷新查看。</p>
-    </dialog>
+    <RagGraphModal
+      ref="graphModalRef"
+      @notify="({ message, type }) => showNotification(message, type)"
+    />
   </div>
 </template>
 
@@ -735,10 +537,17 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { useRouter } from 'vue-router'
 import { aiAPI, articleAPI } from '@/api'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
 import tokenManager from '@/utils/token-manager'
 import LiquidGlass from '@/components/LiquidGlass.vue'
+import RagEvalModal from '@/components/ai/RagEvalModal.vue'
+import RagGraphModal from '@/components/ai/RagGraphModal.vue'
+import RagCitationList from '@/components/ai/RagCitationList.vue'
+import {
+  formatDocTypeShort,
+  formatMessage,
+  formatSearchResult,
+  formatWeatherResult
+} from '@/utils/ai-message-format'
 
 const getApiBaseUrl = () => {
   let envApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL
@@ -755,40 +564,6 @@ const getApiBaseUrl = () => {
     return '/api'
   }
   return 'https://api.hivelumi.com/api'
-}
-
-const escapeHtml = (str) => String(str)
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;')
-  .replace(/'/g, '&#39;')
-
-marked.setOptions({
-  breaks: true,
-  gfm: true,
-  tables: true
-})
-
-const renderer = new marked.Renderer()
-renderer.code = (code, language) => {
-  const validLang = escapeHtml(language || 'plaintext')
-  const safeCode = escapeHtml(code || '')
-  return `
-    <div class="mac-window">
-      <div class="mac-header">
-        <div class="mac-dots">
-          <span class="dot red"></span>
-          <span class="dot yellow"></span>
-          <span class="dot green"></span>
-        </div>
-        <span class="mac-title">${validLang}</span>
-      </div>
-      <div class="mac-body">
-        <pre><code class="hljs language-${validLang}">${safeCode}</code></pre>
-      </div>
-    </div>
-  `
 }
 
 let activeStreamController = null
@@ -875,71 +650,21 @@ const ragConversations = ref([])
 const serverWaitingStage = ref('')
 const ragDocuments = ref([])
 const ragFileInput = ref(null)
-const evalDialogRef = ref(null)
-const graphDialogRef = ref(null)
-const isEvaluating = ref(false)
-const evalIncludeGen = ref(false)
-const evalShowDetails = ref(false)
-const evalProgress = ref({ completedModes: 0, totalModes: 5, currentMode: '' })
-const evalReport = ref(null)
-const ragGraph = ref(null)
-const ragMetrics = ref(null)
-let evalPollTimer = null
-
-const formatDocTypeShort = (docType) => {
-  if (docType === 'article') return '文章'
-  if (docType === 'markdown') return 'MD'
-  if (docType === 'docx') return 'WORD'
-  return 'PDF'
-}
-
-const formatDocTypeFull = (docType) => {
-  if (docType === 'article') return '站内文章'
-  if (docType === 'markdown') return 'MD'
-  if (docType === 'docx') return 'WORD'
-  return 'PDF'
-}
-
-const formatModeBadge = (mode, rerankApplied) => {
-  if (mode === 'advanced') return rerankApplied ? 'RRF + Rerank' : 'RRF 增强'
-  if (mode === 'rerank') return rerankApplied ? '双路 + Rerank' : '双路混合'
-  return '双路 RRF'
-}
-
-const formatPercent = (val) => `${(Number(val ?? 0) * 100).toFixed(1)}%`
-
-const advancedEvalDetails = computed(() => {
-  return evalReport.value?.results?.advanced?.details || []
-})
+const evalModalRef = ref(null)
+const graphModalRef = ref(null)
 
 const openEvalDialog = () => {
-  evalDialogRef.value?.showModal()
+  evalModalRef.value?.open()
 }
 
-const closeEvalDialog = () => {
-  if (evalPollTimer) {
-    clearTimeout(evalPollTimer)
-    evalPollTimer = null
-  }
-  evalDialogRef.value?.close()
+const openGraphDialog = () => {
+  graphModalRef.value?.open()
 }
 
-const openGraphDialog = async () => {
-  graphDialogRef.value?.showModal()
-  try {
-    const [graphRes, metricsRes] = await Promise.all([
-      aiAPI.getRagGraph(60),
-      aiAPI.getRagMetrics()
-    ])
-    ragGraph.value = graphRes
-    ragMetrics.value = metricsRes
-  } catch (error) {
-    showNotification('加载图谱与观测数据失败', 'danger')
-  }
-}
-
-const closeGraphDialog = () => {
-  graphDialogRef.value?.close()
+const onIotCorpusSeeded = async () => {
+  await loadRagDocuments()
+  useGlobalKnowledgeBase.value = true
+  uploadedFileName.value = null
 }
 
 const submitMessageFeedback = async (msgIndex, rating) => {
@@ -955,56 +680,6 @@ const submitMessageFeedback = async (msgIndex, rating) => {
     showNotification(rating === 'up' ? '感谢你的肯定！' : '已记录反馈，将用于检索优化', 'success')
   } catch (error) {
     showNotification('反馈提交失败', 'danger')
-  }
-}
-
-const runRagBenchmark = async () => {
-  if (evalPollTimer) {
-    clearTimeout(evalPollTimer)
-    evalPollTimer = null
-  }
-  try {
-    isEvaluating.value = true
-    evalShowDetails.value = false
-    evalProgress.value = { completedModes: 0, totalModes: 5, currentMode: 'bm25' }
-    const job = await aiAPI.startAsyncRagEvaluation({
-      modes: ['bm25', 'naive', 'hybrid', 'rerank', 'advanced'],
-      topK: 5,
-      includeGenerationEval: evalIncludeGen.value,
-      generationSampleLimit: 6
-    })
-    if (!job?.jobId) {
-      throw new Error('未获取到评测任务ID')
-    }
-    const poll = async () => {
-      try {
-        const status = await aiAPI.getRagEvaluationJob(job.jobId)
-        evalProgress.value = {
-          completedModes: status.completedModes ?? 0,
-          totalModes: status.totalModes ?? 5,
-          currentMode: status.currentMode || ''
-        }
-        if (status.status === 'COMPLETED') {
-          evalReport.value = status.report
-          isEvaluating.value = false
-          showNotification('RAG 消融评测完成', 'success')
-          return
-        }
-        if (status.status === 'FAILED') {
-          isEvaluating.value = false
-          showNotification('评测执行失败：' + (status.error || '未知错误'), 'danger')
-          return
-        }
-        evalPollTimer = setTimeout(poll, 1200)
-      } catch (pollErr) {
-        isEvaluating.value = false
-        showNotification('轮询评测进度失败：' + (pollErr.message || '请稍后重试'), 'danger')
-      }
-    }
-    evalPollTimer = setTimeout(poll, 1000)
-  } catch (error) {
-    isEvaluating.value = false
-    showNotification('评测执行失败：' + (error?.data?.message || error.message || '请确认已登录且 ES 已启动'), 'danger')
   }
 }
 
@@ -1824,153 +1499,6 @@ const processManusResponse = (data) => {
   }
 }
 
-const formatWeatherResult = (weatherData) => {
-  try {
-    const processedData = weatherData.replace(/\\n/g, '\n')
-    const lines = processedData.split('\n').filter((line) => line.trim())
-    let formatted = '## 天气预报\n\n'
-
-    lines.forEach((line) => {
-      if (line.includes('日期:')) {
-        formatted += `### ${line.replace('日期:', '').trim()}\n`
-      } else if (line.includes('温度:')) {
-        formatted += `**温度**：${line.replace('温度:', '').trim()}\n`
-      } else if (line.includes('白天天气:')) {
-        formatted += `**白天**：${line.replace('白天天气:', '').trim()}\n`
-      } else if (line.includes('夜晚天气:')) {
-        formatted += `**夜晚**：${line.replace('夜晚天气:', '').trim()}\n`
-      } else if (line.includes('风力:')) {
-        formatted += `**风力**：${line.replace('风力:', '').trim()}\n`
-      } else if (line.includes('紫外线:')) {
-        formatted += `**紫外线**：${line.replace('紫外线:', '').trim()}\n`
-      }
-    })
-
-    return formatted + '\n'
-  } catch (error) {
-    console.error('格式化天气数据失败:', error)
-    return weatherData
-  }
-}
-
-const formatSearchResult = (searchData) => {
-  try {
-    const processedData = searchData.replace(/\\n/g, '\n')
-    let searchResults = null
-
-    try {
-      searchResults = JSON.parse(processedData)
-    } catch {
-      searchResults = null
-    }
-
-    if (!searchResults || !Array.isArray(searchResults)) {
-      const objects = processedData.split('}.{')
-      const results = []
-      for (let i = 0; i < objects.length; i++) {
-        let objStr = objects[i]
-        if (i > 0) objStr = '{' + objStr
-        if (i < objects.length - 1) objStr = objStr + '}'
-        try {
-          const unescapedStr = JSON.parse('"' + objStr + '"')
-          results.push(JSON.parse(unescapedStr))
-        } catch {
-          try {
-            results.push(JSON.parse(objStr))
-          } catch (e2) {
-            console.debug('忽略无法解析的搜索片段:', e2)
-          }
-        }
-      }
-      searchResults = results
-    }
-
-    if (Array.isArray(searchResults) && searchResults.length > 0) {
-      let formatted = '## 搜索结果\n\n'
-      searchResults.forEach((result, index) => {
-        formatted += `**${index + 1}. ${result.title || '无标题'}**\n\n`
-        if (result.snippet) {
-          const shortSnippet = result.snippet.length > 150 ? result.snippet.substring(0, 150) + '...' : result.snippet
-          formatted += `${shortSnippet}\n\n`
-        }
-        if (result.link) {
-          formatted += `[查看详情](${result.link})\n\n`
-        }
-      })
-      return formatted
-    }
-
-    if (processedData.includes('"title"') || processedData.includes('"position"')) {
-      let formatted = '## 搜索结果\n\n'
-      const results = []
-      const resultPattern = /"position":(\d+),"title":"([^"]+)","link":"([^"]+)","displayed_link":"([^"]+)","snippet":"([^"]*?)"/g
-      let match
-      while ((match = resultPattern.exec(processedData)) !== null) {
-        results.push({
-          position: parseInt(match[1]),
-          title: match[2],
-          link: match[3],
-          snippet: match[5]
-        })
-      }
-
-      if (results.length > 0) {
-        results.forEach((result) => {
-          formatted += `**${result.position}. ${result.title}**\n\n`
-          if (result.snippet && result.snippet.trim()) {
-            const shortSnippet = result.snippet.length > 150 ? result.snippet.substring(0, 150) + '...' : result.snippet
-            formatted += `${shortSnippet}\n\n`
-          }
-          if (result.link) {
-            formatted += `[查看详情](${result.link})\n\n`
-          }
-        })
-        return formatted
-      }
-    }
-
-    const lines = processedData.split('\n').filter((line) => line.trim())
-    let formatted = '## 搜索结果\n\n'
-    lines.forEach((line) => {
-      formatted += `- ${line.trim()}\n`
-    })
-    return formatted + '\n'
-  } catch (error) {
-    console.error('格式化搜索结果失败:', error)
-    return searchData
-  }
-}
-
-const formatMessage = (content) => {
-  if (!content) return ''
-  try {
-    const processedContent = content
-      .replace(/(#{1,6})([^#\s\n])/g, '$1 $2')
-      .replace(/([^\n])(#{1,6}\s)/g, '$1\n\n$2')
-      .replace(/## 学习目标通过/g, '## 学习目标\n\n通过')
-      .replace(/## 分阶段路径###/g, '## 分阶段路径\n\n###')
-      .replace(/### 第一阶段:/g, '### 第一阶段:\n\n')
-      .replace(/### 第二阶段:/g, '### 第二阶段:\n\n')
-      .replace(/### 第三阶段:/g, '### 第三阶段:\n\n')
-      .replace(/### 第四阶段:/g, '### 第四阶段:\n\n')
-      .replace(/## 核心知识点1\./g, '## 核心知识点\n\n1.')
-      .replace(/## 实践项目1\./g, '## 实践项目\n\n1.')
-      .replace(/## 学习资源1\./g, '## 学习资源\n\n1.')
-      .replace(/## 时间规划/g, '## 时间规划\n\n')
-      .replace(/## 常见误区1\./g, '## 常见误区\n\n1.')
-      .replace(/## 进阶方向1\./g, '## 进阶方向\n\n1.')
-      .replace(/(\d+\.\s[^1-9\n]+?)(\d+\.\s)/g, '$1\n\n$2')
-      .replace(/(\d+\.\s[^1-9\n]+?)(\d+\.\s)/g, '$1\n\n$2')
-      .replace(/\n{3,}/g, '\n\n')
-
-    const result = marked(processedContent, { renderer })
-    return DOMPurify.sanitize(result)
-  } catch (error) {
-    console.error('Markdown解析失败:', error)
-    return DOMPurify.sanitize(escapeHtml(content).replace(/\n/g, '<br>'))
-  }
-}
-
 const formatTime = (timestamp) => {
   return new Date(timestamp).toLocaleTimeString('zh-CN', {
     hour: '2-digit',
@@ -2000,10 +1528,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopWaitingTimer()
-  if (evalPollTimer) {
-    clearTimeout(evalPollTimer)
-    evalPollTimer = null
-  }
   activeStreamController?.abort()
   activeStreamController = null
   if (notificationTimer) {
@@ -3467,107 +2991,6 @@ watch(messages, () => {
   color: #d70015;
 }
 
-/* AI 回答底部引用溯源抽屉 */
-.citations-box {
-  margin-block-start: 12px;
-  padding-block-start: 10px;
-  border-block-start: 1px solid rgba(0, 0, 0, 0.06);
-}
-
-.citations-toggle {
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 2px 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-  color: #515154;
-  font-size: 0.76rem;
-}
-
-.citations-toggle-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.citations-badge {
-  font-weight: 600;
-  color: #1d1d1f;
-}
-
-.rewrite-pill {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(52, 199, 89, 0.14);
-  color: #15803d;
-  font-size: 0.68rem;
-  font-weight: 600;
-}
-
-.citations-chevron {
-  color: #0071e3;
-  font-weight: 500;
-}
-
-.citations-list {
-  margin-block-start: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.citation-card {
-  padding: 10px 12px;
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-}
-
-.citation-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-block-end: 5px;
-  font-size: 0.75rem;
-}
-
-.citation-index {
-  font-weight: 700;
-  color: #1d1d1f;
-}
-
-.citation-source {
-  font-weight: 600;
-  color: #1d1d1f;
-}
-
-.citation-meta,
-.citation-score {
-  font-size: 0.7rem;
-  color: #86868b;
-}
-
-.citation-article-link {
-  margin-inline-start: auto;
-  border: none;
-  background: rgba(0, 113, 227, 0.1);
-  color: #0071e3;
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.citation-article-link:hover {
-  background: rgba(0, 113, 227, 0.18);
-}
-
 .agent-trace-row {
   display: flex;
   flex-wrap: wrap;
@@ -3585,13 +3008,6 @@ watch(messages, () => {
   color: #0066cc;
   font-size: 0.72rem;
   font-weight: 500;
-}
-
-.citation-snippet {
-  margin: 0;
-  font-size: 0.76rem;
-  line-height: 1.5;
-  color: #515154;
 }
 
 /* 响应式适配 */
@@ -3645,245 +3061,4 @@ watch(messages, () => {
     display: none;
   }
 }
-
-/* RAG 消融评测原生 dialog 样式 */
-.rag-eval-dialog {
-  width: min(760px, 92vw);
-  margin: auto;
-  padding: 22px 24px;
-  border-radius: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
-  color: #1d1d1f;
-}
-
-.rag-eval-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.32);
-  backdrop-filter: blur(6px);
-}
-
-.eval-dialog-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-block-end: 16px;
-}
-
-.eval-dialog-title {
-  margin: 0 0 4px;
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.eval-dialog-sub {
-  margin: 0;
-  font-size: 0.82rem;
-  color: #6e6e73;
-}
-
-.eval-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  margin-block-end: 16px;
-}
-
-.eval-checkbox-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.82rem;
-  color: #1d1d1f;
-  cursor: pointer;
-}
-
-.eval-checkbox-label input {
-  accent-color: #0071e3;
-}
-
-.eval-table-wrap {
-  overflow-x: auto;
-}
-
-.eval-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.84rem;
-}
-
-.eval-table caption {
-  caption-side: bottom;
-  padding-block-start: 10px;
-  font-size: 0.76rem;
-  color: #86868b;
-  text-align: start;
-}
-
-.eval-table th,
-.eval-table td {
-  padding: 10px 12px;
-  border-block-end: 1px solid rgba(0, 0, 0, 0.06);
-  text-align: start;
-}
-
-.eval-table thead th {
-  font-size: 0.76rem;
-  color: #6e6e73;
-  font-weight: 600;
-}
-
-.eval-table tbody th {
-  font-weight: 600;
-  color: #0071e3;
-}
-
-.eval-empty-hint {
-  margin: 10px 0 4px;
-  font-size: 0.84rem;
-  color: #6e6e73;
-}
-
-.rag-feedback-row {
-  display: flex;
-  gap: 8px;
-  margin-block-start: 8px;
-}
-
-.rag-feedback-btn {
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(255, 255, 255, 0.72);
-  color: #6e6e73;
-  font-size: 0.74rem;
-  padding: 3px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.rag-feedback-btn.active {
-  background: rgba(0, 113, 227, 0.12);
-  border-color: rgba(0, 113, 227, 0.35);
-  color: #0071e3;
-  font-weight: 600;
-}
-
-.eval-diag-bar {
-  margin-top: 12px;
-}
-
-.eval-details-list {
-  margin-top: 10px;
-  max-height: 240px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.eval-detail-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.03);
-  font-size: 0.78rem;
-}
-
-.eval-detail-id { font-weight: 700; color: #1d1d1f; }
-.eval-detail-cat { color: #6e6e73; font-size: 0.72rem; }
-.eval-detail-hit {
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-.eval-detail-hit.ok { background: #dcfce7; color: #166534; }
-.eval-detail-hit.warn { background: #fef3c7; color: #92400e; }
-.eval-detail-hit.miss { background: #fee2e2; color: #991b1b; }
-.eval-detail-q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.llmops-metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.llmops-metric-card {
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(0, 113, 227, 0.06);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.llmops-label { font-size: 0.74rem; color: #6e6e73; }
-.llmops-value { font-size: 1.05rem; color: #1d1d1f; }
-
-.graph-preview-box {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.graph-section-title {
-  margin: 4px 0 0;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #1d1d1f;
-}
-
-.graph-node-cloud {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.graph-node-pill {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(0, 113, 227, 0.1);
-  color: #0066cc;
-  font-size: 0.75rem;
-}
-
-.graph-edges-list {
-  max-height: 200px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.graph-edge-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.03);
-  font-size: 0.78rem;
-}
-
-.edge-entity { font-weight: 600; color: #1d1d1f; }
-.edge-rel {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(217, 119, 6, 0.14);
-  color: #92400e;
-  font-size: 0.7rem;
-}
-.edge-doc { margin-inline-start: auto; color: #6e6e73; font-size: 0.72rem; }
 </style>

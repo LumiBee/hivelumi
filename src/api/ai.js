@@ -198,6 +198,14 @@ export const aiAPI = {
     })
   },
 
+  // 导入内置物联网研发基准语料到个人 RAG 知识库
+  seedRagIotCorpus: async () => {
+    return request({
+      url: '/ai/rag/seed-iot-corpus',
+      method: 'post'
+    })
+  },
+
   // 获取用户的 RAG 历史会话列表
   getRagConversations: async (assistantType = 'rag', limit = 20) => {
     const response = await request({
