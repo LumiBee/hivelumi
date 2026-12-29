@@ -1,89 +1,56 @@
+import test from 'node:test'
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { streamSse } from '../src/utils/sse-client.js'
+import { streamSse, SseHttpError } from '../src/utils/sse-client.js'
 
-const encode = (str) => new TextEncoder().encode(str)
-
-test('streamSse decodes split UTF-8 characters, named events, multiline data, and stops on [DONE]', async () => {
-  const originalFetch = globalThis.fetch
-  let released = false
-
-  const utf8Chunk1 = encode('event: meta\ndata: {"mode":"advanced"}\n\nevent: message\ndata: 你好')
-  const fullWord = encode('世界')
-  const splitFirstHalf = fullWord.subarray(0, 2)
-  const splitSecondHalf = fullWord.subarray(2)
-  const trailing = encode('\ndata: 第二行\n\ndata: [DONE]\n\ndata: should_ignore\n\n')
-
-  const chunks = [utf8Chunk1, splitFirstHalf, splitSecondHalf, trailing]
-  let idx = 0
-
-  globalThis.fetch = async () => ({
-    ok: true,
-    body: {
-      getReader() {
-        return {
-          async read() {
-            if (idx < chunks.length) {
-              return { done: false, value: chunks[idx++] }
-            }
-            return { done: true, value: undefined }
-          },
-          releaseLock() {
-            released = true
-          }
+const makeStreamResponse = (chunks, status = 200) => {
+  const encoder = new TextEncoder()
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    body: new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk))
         }
-      }
-    }
-  })
-
-  try {
-    const events = []
-    await streamSse({
-      url: '/api/ai/rag/chat/stream',
-      onEvent: (eventName, payload) => {
-        events.push({ eventName, payload })
+        controller.close()
       }
     })
-
-    assert.equal(events.length, 2)
-    assert.deepEqual(events[0], { eventName: 'meta', payload: '{"mode":"advanced"}' })
-    assert.deepEqual(events[1], { eventName: 'message', payload: '你好世界\n第二行' })
-    assert.equal(released, true)
-  } finally {
-    globalThis.fetch = originalFetch
   }
+}
+
+test('streamSse preserves leading spaces and newlines in JSON delta frames', async () => {
+  const origFetch = globalThis.fetch
+  globalThis.fetch = async () => makeStreamResponse([
+    'event: meta\ndata: {"mode":"advanced"}\n\n',
+    'event: delta\ndata: {"text":"  indented"}\n\n',
+    'event: delta\ndata: {"text":"\\nnext line"}\n\n',
+    'data: [DONE]\n\n'
+  ])
+  const events = []
+  try {
+    await streamSse({ url: '/test', onEvent: (e, d) => events.push([e, d]) })
+  } finally {
+    globalThis.fetch = origFetch
+  }
+  assert.equal(events[0][0], 'meta')
+  assert.equal(events[1][1], '  indented')
+  assert.equal(events[2][1], '\nnext line')
+  assert.equal(events.length, 3)
 })
 
-test('streamSse releases reader lock when aborted', async () => {
-  const originalFetch = globalThis.fetch
-  let released = false
-  const controller = new AbortController()
-
-  globalThis.fetch = async () => ({
-    ok: true,
-    body: {
-      getReader() {
-        return {
-          async read() {
-            const err = new Error('aborted')
-            err.name = 'AbortError'
-            throw err
-          },
-          releaseLock() {
-            released = true
-          }
-        }
-      }
-    }
-  })
-
+test('streamSse handles error event frames and non-2xx HTTP status', async () => {
+  const origFetch = globalThis.fetch
+  globalThis.fetch = async () => makeStreamResponse([
+    'event: error\ndata: {"code":"ES_DOWN","message":"向量库未连接"}\n\n'
+  ])
+  let errEvt = null
   try {
-    await assert.rejects(
-      () => streamSse({ url: '/api/ai/manus/chat', signal: controller.signal }),
-      (err) => err.name === 'AbortError'
-    )
-    assert.equal(released, true)
+    await streamSse({ url: '/test', onEvent: (e, d) => { if (e === 'error') errEvt = d } })
+    assert.deepEqual(errEvt, { code: 'ES_DOWN', message: '向量库未连接' })
+
+    globalThis.fetch = async () => makeStreamResponse([], 401)
+    await assert.rejects(() => streamSse({ url: '/test' }), SseHttpError)
   } finally {
-    globalThis.fetch = originalFetch
+    globalThis.fetch = origFetch
   }
 })

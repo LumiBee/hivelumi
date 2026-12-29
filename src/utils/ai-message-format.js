@@ -1,5 +1,6 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import hljs from 'highlight.js'
 
 export const escapeHtml = (str) => String(str)
   .replace(/&/g, '&amp;')
@@ -14,11 +15,32 @@ marked.setOptions({
   tables: true
 })
 
+const highlightCode = (code, language) => {
+  const source = String(code || '')
+  const rawLang = String(language || '').trim().toLowerCase()
+  try {
+    if (rawLang && hljs.getLanguage(rawLang)) {
+      return { lang: rawLang, html: hljs.highlight(source, { language: rawLang }).value }
+    }
+    return { lang: rawLang || 'plaintext', html: hljs.highlightAuto(source).value }
+  } catch {
+    return { lang: rawLang || 'plaintext', html: escapeHtml(source) }
+  }
+}
+
 const renderer = new marked.Renderer()
 renderer.code = (code, language) => {
-  const validLang = escapeHtml(language || 'plaintext')
-  const safeCode = escapeHtml(code || '')
-  return `<div class="mac-window"><div class="mac-header"><div class="mac-dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div><span class="mac-title">${validLang}</span></div><div class="mac-body"><pre><code class="hljs language-${validLang}">${safeCode}</code></pre></div></div>`
+  const { lang, html } = highlightCode(code, language)
+  const safeLang = escapeHtml(lang)
+  return `<div class="mac-window"><div class="mac-header"><div class="mac-dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div><span class="mac-title">${safeLang}</span></div><div class="mac-body"><pre><code class="hljs language-${safeLang}">${html}</code></pre></div></div>`
+}
+
+renderer.link = (href, title, text) => {
+  const safeHref = String(href || '').trim()
+  const allowed = /^(https?:\/\/|\/|#)/i.test(safeHref) ? escapeHtml(safeHref) : '#'
+  const safeTitle = title ? ` title="${escapeHtml(title)}"` : ''
+  const externalAttrs = /^https?:\/\//i.test(safeHref) ? ' target="_blank" rel="noopener noreferrer"' : ''
+  return `<a href="${allowed}"${safeTitle}${externalAttrs}>${text}</a>`
 }
 
 export const formatDocTypeShort = (docType) => {
@@ -36,12 +58,20 @@ export const formatDocTypeFull = (docType) => {
 }
 
 export const formatModeBadge = (mode, rerankApplied) => {
-  if (mode === 'advanced') return rerankApplied ? 'RRF + Rerank' : 'RRF 增强'
+  if (mode === 'advanced') return rerankApplied ? 'RRF + PPR + Rerank' : 'RRF + PPR'
+  if (mode === 'advanced_no_graph') return rerankApplied ? 'RRF + Rerank' : 'RRF 增强'
   if (mode === 'rerank') return rerankApplied ? '双路 + Rerank' : '双路混合'
+  if (mode === 'bm25') return 'BM25'
+  if (mode === 'naive') return '向量检索'
   return '双路 RRF'
 }
 
 export const formatPercent = (val) => `${(Number(val ?? 0) * 100).toFixed(1)}%`
+
+export const buildConversationStorageKey = (assistantType) => {
+  const safe = String(assistantType || 'rag').trim().toLowerCase()
+  return `hive_ai_conv_${safe}`
+}
 
 export const triggerBlobDownload = (filename, content, mimeType) => {
   const blob = new Blob([content], { type: mimeType })
@@ -55,126 +85,20 @@ export const triggerBlobDownload = (filename, content, mimeType) => {
   URL.revokeObjectURL(url)
 }
 
-export const formatWeatherResult = (weatherData) => {
-  try {
-    const processedData = weatherData.replace(/\\n/g, '\n')
-    const lines = processedData.split('\n').filter((line) => line.trim())
-    let formatted = '## 天气预报\n\n'
-
-    lines.forEach((line) => {
-      if (line.includes('日期:')) {
-        formatted += `### ${line.replace('日期:', '').trim()}\n`
-      } else if (line.includes('温度:')) {
-        formatted += `**温度**：${line.replace('温度:', '').trim()}\n`
-      } else if (line.includes('白天天气:')) {
-        formatted += `**白天**：${line.replace('白天天气:', '').trim()}\n`
-      } else if (line.includes('夜晚天气:')) {
-        formatted += `**夜晚**：${line.replace('夜晚天气:', '').trim()}\n`
-      } else if (line.includes('风力:')) {
-        formatted += `**风力**：${line.replace('风力:', '').trim()}\n`
-      } else if (line.includes('紫外线:')) {
-        formatted += `**紫外线**：${line.replace('紫外线:', '').trim()}\n`
-      }
-    })
-
-    return formatted + '\n'
-  } catch (error) {
-    console.error('格式化天气数据失败:', error)
-    return weatherData
-  }
-}
-
-export const formatSearchResult = (searchData) => {
-  try {
-    const processedData = searchData.replace(/\\n/g, '\n')
-    let searchResults = null
-
-    try {
-      searchResults = JSON.parse(processedData)
-    } catch {
-      searchResults = null
-    }
-
-    if (!searchResults || !Array.isArray(searchResults)) {
-      const objects = processedData.split('}.{')
-      const results = []
-      for (let i = 0; i < objects.length; i++) {
-        let objStr = objects[i]
-        if (i > 0) objStr = '{' + objStr
-        if (i < objects.length - 1) objStr = objStr + '}'
-        try {
-          const unescapedStr = JSON.parse('"' + objStr + '"')
-          results.push(JSON.parse(unescapedStr))
-        } catch {
-          try {
-            results.push(JSON.parse(objStr))
-          } catch (e2) {
-            console.debug('忽略无法解析的搜索片段:', e2)
-          }
-        }
-      }
-      searchResults = results
-    }
-
-    if (Array.isArray(searchResults) && searchResults.length > 0) {
-      let formatted = '## 搜索结果\n\n'
-      searchResults.forEach((result, index) => {
-        formatted += `**${index + 1}. ${result.title || '无标题'}**\n\n`
-        if (result.snippet) {
-          const shortSnippet = result.snippet.length > 150 ? result.snippet.substring(0, 150) + '...' : result.snippet
-          formatted += `${shortSnippet}\n\n`
-        }
-        if (result.link) {
-          formatted += `[查看详情](${result.link})\n\n`
-        }
-      })
-      return formatted
-    }
-
-    if (processedData.includes('"title"') || processedData.includes('"position"')) {
-      let formatted = '## 搜索结果\n\n'
-      const results = []
-      const resultPattern = /"position":(\d+),"title":"([^"]+)","link":"([^"]+)","displayed_link":"([^"]+)","snippet":"([^"]*?)"/g
-      let match
-      while ((match = resultPattern.exec(processedData)) !== null) {
-        results.push({
-          position: parseInt(match[1]),
-          title: match[2],
-          link: match[3],
-          snippet: match[5]
-        })
-      }
-
-      if (results.length > 0) {
-        results.forEach((result) => {
-          formatted += `**${result.position}. ${result.title}**\n\n`
-          if (result.snippet && result.snippet.trim()) {
-            const shortSnippet = result.snippet.length > 150 ? result.snippet.substring(0, 150) + '...' : result.snippet
-            formatted += `${shortSnippet}\n\n`
-          }
-          if (result.link) {
-            formatted += `[查看详情](${result.link})\n\n`
-          }
-        })
-        return formatted
-      }
-    }
-
-    const lines = processedData.split('\n').filter((line) => line.trim())
-    let formatted = '## 搜索结果\n\n'
-    lines.forEach((line) => {
-      formatted += `- ${line.trim()}\n`
-    })
-    return formatted + '\n'
-  } catch (error) {
-    console.error('格式化搜索结果失败:', error)
-    return searchData
-  }
-}
+export const formatWeatherResult = (data) => String(data || '')
+export const formatSearchResult = (data) => String(data || '')
 
 const sanitizeHtml = (html) => {
   if (typeof DOMPurify?.sanitize === 'function') {
-    return DOMPurify.sanitize(html)
+    return DOMPurify.sanitize(html, {
+      ALLOWED_TAGS: [
+        'p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'blockquote',
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
+        'a', 'span', 'div', 'button', 'hr',
+        'table', 'thead', 'tbody', 'tr', 'th', 'td'
+      ],
+      ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'class', 'type', 'data-citation-index']
+    })
   }
   return String(html || '')
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
@@ -183,30 +107,34 @@ const sanitizeHtml = (html) => {
     .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2')
 }
 
+function protectCodeRegions(markdown) {
+  const blocks = []
+  const placeholder = (index) => `@@HIVELUMI_CODE_BLOCK_${index}@@`
+  // 仅保护围栏代码块与行内代码，避免 MQTT 主题通配符（如 iot/+/temp/#）被误改写为 Markdown 标题
+  const protectedText = String(markdown || '')
+    .replace(/```[\s\S]*?```/g, (m) => {
+      blocks.push(m)
+      return placeholder(blocks.length - 1)
+    })
+    .replace(/`[^`\n]+`/g, (m) => {
+      blocks.push(m)
+      return placeholder(blocks.length - 1)
+    })
+  return { protectedText, blocks, placeholder }
+}
+
 export const formatMessage = (content) => {
   if (!content) return ''
   try {
-    const processedContent = content
+    const { protectedText, blocks } = protectCodeRegions(content)
+    const normalized = protectedText
       .replace(/^(#{1,6})([^#\s\n])/gm, '$1 $2')
-      .replace(/([^\n#])(#{1,6}\s)/g, '$1\n\n$2')
-      .replace(/## 学习目标通过/g, '## 学习目标\n\n通过')
-      .replace(/## 分阶段路径###/g, '## 分阶段路径\n\n###')
-      .replace(/### 第一阶段:/g, '### 第一阶段:\n\n')
-      .replace(/### 第二阶段:/g, '### 第二阶段:\n\n')
-      .replace(/### 第三阶段:/g, '### 第三阶段:\n\n')
-      .replace(/### 第四阶段:/g, '### 第四阶段:\n\n')
-      .replace(/## 核心知识点1\./g, '## 核心知识点\n\n1.')
-      .replace(/## 实践项目1\./g, '## 实践项目\n\n1.')
-      .replace(/## 学习资源1\./g, '## 学习资源\n\n1.')
-      .replace(/## 时间规划/g, '## 时间规划\n\n')
-      .replace(/## 常见误区1\./g, '## 常见误区\n\n1.')
-      .replace(/## 进阶方向1\./g, '## 进阶方向\n\n1.')
-      .replace(/(\d+\.\s[^1-9\n]+?)(\d+\.\s)/g, '$1\n\n$2')
-      .replace(/(\d+\.\s[^1-9\n]+?)(\d+\.\s)/g, '$1\n\n$2')
+      .replace(/\[(\d{1,2})\](?!\()/g, '<button type="button" class="citation-ref-btn" data-citation-index="$1">[$1]</button>')
       .replace(/\n{3,}/g, '\n\n')
 
-    const result = marked(processedContent, { renderer })
-    return sanitizeHtml(result)
+    const restored = normalized.replace(/@@HIVELUMI_CODE_BLOCK_(\d+)@@/g, (_, idx) => blocks[Number(idx)] || '')
+    const rendered = marked(restored, { renderer })
+    return sanitizeHtml(rendered)
   } catch (error) {
     console.error('Markdown解析失败:', error)
     return sanitizeHtml(escapeHtml(content).replace(/\n/g, '<br>'))

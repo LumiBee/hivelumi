@@ -470,33 +470,31 @@ const saveNotificationSettings = async () => {
 }
 
 const savePrivacySettings = async () => {
-  window.$toast.success('隐私设置已更新')
+  window.$toast.info('当前版本暂未持久化隐私偏好设置')
 }
 
 const exportData = async () => {
-  window.$toast.success('数据导出请求已提交，请留意邮箱')
+  window.$toast.info('数据导出接口尚未接入')
 }
 
 const deleteAccount = async () => {
-  if (confirm('确定要删除账户吗？此操作不可撤销，所有数据将被永久删除。')) {
-    window.$toast.success('账户删除申请已提交')
-  }
+  window.$toast.info('账户注销请联系管理员处理')
 }
 
 const changePassword = () => {
-  window.$toast.info('功能开发中')
+  window.$toast.info('请通过邮箱找回或联系管理员重置密码')
 }
 
 const bindPhone = () => {
-  window.$toast.info('功能开发中')
+  window.$toast.info('当前仅支持邮箱与 GitHub OAuth 登录')
 }
 
 const toggleTwoFactor = () => {
-  window.$toast.success(securitySettings.twoFactor ? '两步验证已启用' : '两步验证已禁用')
+  window.$toast.info('当前版本暂未启用两步验证')
 }
 
 const viewLoginHistory = () => {
-  window.$toast.info('功能开发中')
+  window.$toast.info('登录审计日志暂未开放前端查询')
 }
 
 onMounted(async () => {

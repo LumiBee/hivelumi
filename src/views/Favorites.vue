@@ -314,6 +314,12 @@ const displayedFavorites = computed(() => {
 
 // 监听弹窗状态
 watch(showCreateFolderModal, (newVal) => {
+  if (!newVal) {
+    isEditing.value = false
+    editingFolderId.value = null
+    newFolderName.value = ''
+    return
+  }
   if (newVal) {
     setTimeout(() => {
       const modalEl = document.getElementById('createFolderModal')

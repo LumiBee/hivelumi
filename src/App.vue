@@ -13,12 +13,6 @@
     
     <!-- Toast提示框 -->
     <Toast />
-    
-    <!-- Vercel Speed Insights - 安全加载版本 -->
-    <SafeSpeedInsights />
-    
-    <!-- Vercel Analytics - 安全加载版本 -->
-    <SafeAnalytics />
   </div>
 </template>
 
@@ -29,8 +23,6 @@ import { useRoute } from 'vue-router'
 import Navbar from '@/components/layout/Navbar.vue'
 import Footer from '@/components/layout/Footer.vue'
 import Toast from '@/components/Toast.vue'
-import SafeSpeedInsights from '@/components/SafeSpeedInsights.vue'
-import SafeAnalytics from '@/components/SafeAnalytics.vue'
 
 const authStore = useAuthStore()
 const route = useRoute()
@@ -45,7 +37,7 @@ const isSpecialLayout = computed(() => {
 
 // Footer 显示逻辑：沉浸式工作台与登录注册页不显示
 const shouldShowFooter = computed(() => {
-  const noFooterRoutes = ['/publish', '/ai-chat', '/messages', '/login', '/signup'];
+  const noFooterRoutes = ['/publish', '/ai-chat', '/iot-lab', '/messages', '/login', '/signup'];
   return !noFooterRoutes.includes(route.path);
 });
 

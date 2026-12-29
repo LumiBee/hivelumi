@@ -3,22 +3,34 @@
 // 主样式文件 - 基于原有设计风格
 // =============================================================================
 
-// 代码块样式覆盖 - 强制覆盖 highlight.js 样式
 .hljs,
 pre.hljs,
 code.hljs,
 pre code.hljs {
-  background: #0b0f19 !important;
-  /* 深色终端背景 */
-  background-color: #0b0f19 !important;
-  color: #9fef00 !important;
-  /* 终端绿 */
+  background: #0b0f19;
 }
 
 pre code.hljs {
-  background: transparent !important;
-  background-color: transparent !important;
-  color: #9fef00 !important;
+  background: transparent;
+}
+
+.citation-ref-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  margin: 0 1px;
+  font-size: 0.78em;
+  line-height: 1.4;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.08);
+  color: #2563eb;
+  cursor: pointer;
+  vertical-align: super;
+}
+
+.citation-ref-btn:hover {
+  background: rgba(59, 130, 246, 0.18);
 }
 
 // 颜色变量 - 保持原有主题

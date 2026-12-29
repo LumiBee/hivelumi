@@ -20,7 +20,7 @@ const Settings = () => import('@/views/Settings.vue')
 const Drafts = () => import('@/views/Drafts.vue')
 const Messages = () => import('@/views/Messages.vue')
 const AiChat = () => import('@/views/AiChat.vue')
-const JavaGuide = () => import('@/views/JavaGuide.vue')
+const IotDiagnostics = () => import('@/views/IotDiagnostics.vue')
 const NotFound = () => import('@/views/error/NotFound.vue')
 
 const routes = [
@@ -131,10 +131,14 @@ const routes = [
     meta: { title: 'AI对话中心', requiresAuth: true }
   },
   {
+    path: '/iot-lab',
+    name: 'IotDiagnostics',
+    component: IotDiagnostics,
+    meta: { title: '物联网诊断实验室', requiresAuth: true }
+  },
+  {
     path: '/java-guide',
-    name: 'JavaGuide',
-    component: JavaGuide,
-    meta: { title: 'Java学习指导', requiresAuth: true }
+    redirect: { path: '/ai-chat', query: { assistant: 'iot-advisor' } }
   },
   {
     path: '/:pathMatch(.*)*',
@@ -167,40 +171,10 @@ router.beforeEach(async (to, from, next) => {
 
   // 如果本地有 Token 但 Store 中没有用户信息
   if (token && !authStore.user) {
-    try {
-      const parts = token.split('.')
-      if (parts.length === 3) {
-        // 解析 JWT Payload (处理 Base64Url 编码和中文乱码)
-        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
-        const jsonPayload = decodeURIComponent(atob(base64).split('').map(function (c) {
-          return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
-        }).join(''))
-
-        const payload = JSON.parse(jsonPayload)
-
-        // 校验 Token 是否已过期，避免页面显示“伪登录”而所有接口 401
-        if (payload.exp && payload.exp * 1000 <= Date.now()) {
-          console.warn('本地 JWT 已过期，自动清理登录状态')
-          tokenManager.removeToken()
-          localStorage.removeItem('hive_auth_user')
-          authStore.setUser(null)
-        } else {
-          // 构造并恢复用户状态
-          authStore.setUser({
-            id: payload.userId || payload.sub,
-            name: payload.username,
-            avatarUrl: payload.avatarUrl || '', // Token中可能不包含头像，给个默认空值
-            token: token
-          })
-        }
-      } else {
-        tokenManager.removeToken()
-        localStorage.removeItem('hive_auth_user')
-        authStore.setUser(null)
-      }
-    } catch (e) {
-      console.warn('路由守卫中 Token 解析失败，将执行清理:', e)
-      // Token 格式不对或已损坏，清理掉以免死循环
+    const recoveredUser = tokenManager.extractUserFromToken(token)
+    if (recoveredUser) {
+      authStore.setUser(recoveredUser)
+    } else {
       tokenManager.removeToken()
       localStorage.removeItem('hive_auth_user')
       authStore.setUser(null)

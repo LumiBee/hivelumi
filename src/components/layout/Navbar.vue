@@ -92,6 +92,12 @@
 
           <!-- 已登录状态 -->
           <template v-else>
+            <!-- 物联网诊断实验室 -->
+            <router-link to="/iot-lab" class="btn btn-outline-primary">
+              <i class="fas fa-microchip"></i>
+              <span>物联网实验室</span>
+            </router-link>
+
             <!-- AI对话按钮 -->
             <router-link to="/ai-chat" class="btn btn-primary ai-chat-btn">
               <i class="fas fa-robot"></i>

@@ -510,13 +510,22 @@ const updateWordCount = () => {
   }
 }
 
+const normalizeTags = (raw) => {
+  if (Array.isArray(raw)) {
+    return [...new Set(raw.map((t) => String(t?.name || t || '').trim()).filter(Boolean))]
+  }
+  if (typeof raw === 'string') {
+    return [...new Set(raw.split(/[,，]/).map((t) => t.trim()).filter(Boolean))]
+  }
+  return []
+}
+
 const triggerAutoSave = () => {
   if (!isEditMode.value && !editingArticleId.value && !articleForm.value.title.trim() && !articleForm.value.content.trim()) {
     autoSaveStatus.value = ''
     return
   }
   if (autoSaveTimeout.value) clearTimeout(autoSaveTimeout.value)
-  isSaving.value = true
   autoSaveStatus.value = '有未保存的更改'
   autoSaveTimeout.value = setTimeout(() => {
     saveDraft()
@@ -570,11 +579,12 @@ const saveDraft = async () => {
     showNotification('请先输入标题或正文内容', 'info')
     return
   }
-  if (isSaving.value) autoSaveStatus.value = '正在自动保存...'
+  isSaving.value = true
+  autoSaveStatus.value = '正在自动保存...'
   try {
     const draftData = {
       ...articleForm.value,
-      tags: articleForm.value.tags,
+      tags: normalizeTags(articleForm.value.tags),
       portfolioName: getSelectedPortfolioName()
     }
     if (editingArticleId.value) {
@@ -687,8 +697,10 @@ const confirmPublish = async () => {
       title: articleForm.value.title.trim(),
       content: articleForm.value.content,
       excerpt: articleForm.value.excerpt.trim(),
-      tagsName: articleForm.value.tags,
-      portfolioName: getSelectedPortfolioName() || null
+      tagsName: normalizeTags(articleForm.value.tags),
+      portfolioName: getSelectedPortfolioName() || null,
+      coverImg: articleForm.value.coverImg || articleForm.value.backgroundUrl || null,
+      allowComments: articleForm.value.allowComments !== false
     }
 
     if (isEditMode.value) {

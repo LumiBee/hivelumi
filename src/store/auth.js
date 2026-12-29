@@ -261,15 +261,29 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 获取当前登录用户的信息
   const fetchUser = async () => {
     try {
-      const response = await userAPI.getUserProfile();
-      setUser(response.data);
+      const username = user.value?.name
+      if (!username) {
+        const recovered = tokenManager.extractUserFromToken(tokenManager.getToken())
+        if (recovered) {
+          setUser(recovered)
+          return recovered
+        }
+        return null
+      }
+      const response = await userAPI.getProfile(username, 1, 1)
+      const profile = response?.user || response?.data?.user || response?.data
+      if (profile) {
+        setUser({ ...user.value, ...profile })
+      }
+      return user.value
     } catch (error) {
-      console.error('fetchUser 失败:', error);
-      await logout();
-      throw error;
+      const status = error?.status ?? error?.response?.status
+      if (status === 401) {
+        await logout()
+      }
+      throw error
     }
   }
 

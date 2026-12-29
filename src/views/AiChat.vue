@@ -1,2998 +1,375 @@
 <template>
   <div class="ai-chat-page">
-    <!-- 悬浮通知胶囊 -->
-    <Transition name="toast-slide">
-      <div
-        v-if="notification.show"
-        class="floating-toast"
-        :class="`toast-${notification.type}`"
-        role="status"
-        aria-live="polite"
-      >
-        <span>{{ notification.message }}</span>
-        <button
-          type="button"
-          class="toast-close-btn"
-          aria-label="关闭通知"
-          @click="notification.show = false"
-        >
-          ×
-        </button>
-      </div>
-    </Transition>
-
-    <!-- 主液态玻璃双栏工作台 -->
-    <div class="ai-studio-shell" :class="{ fullscreen: isFullscreen }">
-      <!-- 左侧毛玻璃助手栏 -->
-      <aside class="chat-sidebar" :class="{ collapsed: sidebarCollapsed }" aria-label="AI 助手列表">
-        <div class="sidebar-header">
-          <div v-if="!sidebarCollapsed" class="sidebar-title-group">
-            <h1 class="sidebar-title">AI 助手</h1>
-            <span class="sidebar-subtitle">Apple Intelligence 风格工作台</span>
-          </div>
-          <button
-            type="button"
-            class="apple-icon-btn"
-            :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
-            :aria-label="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
-            @click="toggleSidebar"
-          >
-            <i class="fas" :class="sidebarCollapsed ? 'fa-chevron-right' : 'fa-chevron-left'"></i>
-          </button>
-        </div>
-
-        <nav class="ai-assistants custom-scroller">
-          <button
-            v-for="assistant in aiAssistants"
-            :key="assistant.id"
-            type="button"
-            class="assistant-card"
-            :class="{ active: selectedAssistant === assistant.id }"
-            :title="sidebarCollapsed ? assistant.name : undefined"
-            @click="selectAssistant(assistant.id)"
-          >
-            <span class="assistant-icon-badge" :class="`accent-${assistant.type}`">
-              <i :class="assistant.icon" aria-hidden="true"></i>
-            </span>
-
-            <span v-if="!sidebarCollapsed" class="assistant-info">
-              <span class="assistant-name-row">
-                <span class="assistant-name">{{ assistant.name }}</span>
-                <span class="assistant-status-dot" :class="assistant.status" aria-hidden="true"></span>
-              </span>
-              <span class="assistant-desc">{{ assistant.description }}</span>
-            </span>
-          </button>
-        </nav>
-
-        <div
-          v-if="!sidebarCollapsed && (getCurrentAssistant().type === 'rag' || getCurrentAssistant().type === 'general') && historyConversations.length > 0"
-          class="sidebar-history"
-        >
-          <div class="sidebar-history-header">
-            <span>历史会话</span>
-          </div>
-          <div class="sidebar-history-list custom-scroller">
-            <div
-              v-for="conv in historyConversations"
-              :key="conv.conversationId"
-              class="history-item"
-              :class="{ active: conv.conversationId === activeHistoryConversationId }"
-            >
-              <button
-                type="button"
-                class="history-select-btn"
-                :title="conv.title"
-                @click="loadConversationMessages(conv.conversationId)"
-              >
-                <span class="history-title">{{ conv.title || '历史对话' }}</span>
-              </button>
-              <button
-                type="button"
-                class="history-delete-btn"
-                title="删除会话"
-                aria-label="删除会话"
-                @click.stop="removeHistoryConversation(conv.conversationId)"
-              >
-                ×
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="!sidebarCollapsed" class="sidebar-footer">
-          <div class="sidebar-status-pill">
-            <span class="status-dot-live" :class="{ busy: isLoading }"></span>
-            <span>{{ isLoading ? '正在生成回复...' : `${getCurrentAssistant().name} 就绪` }}</span>
-          </div>
-        </div>
-      </aside>
-
-      <!-- 右侧主对话区 -->
-      <section class="chat-main">
-        <!-- 顶部毛玻璃导航条 -->
-        <header class="chat-topbar">
-          <div class="topbar-left">
-            <span class="topbar-badge" :class="`accent-${getCurrentAssistant().type}`">
-              <i :class="getCurrentAssistant().icon" aria-hidden="true"></i>
-            </span>
-            <div class="topbar-meta">
-              <div class="topbar-title-row">
-                <h2 class="topbar-title">{{ getCurrentAssistant().name }}</h2>
-                <span class="live-state-chip" :class="{ busy: isLoading }">
-                  <span class="live-dot"></span>
-                  {{ isLoading ? '思考中' : '在线' }}
-                </span>
-              </div>
-              <p class="topbar-subtitle">{{ getCurrentAssistant().description }}</p>
-            </div>
-          </div>
-
-          <div class="topbar-actions">
-            <!-- RAG 检索模式切换（增强 RRF+精排 / 双路+精排 / 双路混合 / 基础向量 / BM25） -->
-            <div
-              v-if="getCurrentAssistant().type === 'rag'"
-              class="rag-mode-segment"
-              role="group"
-              aria-label="RAG 检索模式"
-            >
-              <button
-                type="button"
-                class="segment-item"
-                :class="{ active: ragMode === 'advanced' }"
-                :aria-pressed="ragMode === 'advanced'"
-                @click="ragMode = 'advanced'"
-              >
-                增强 RRF
-              </button>
-              <button
-                type="button"
-                class="segment-item"
-                :class="{ active: ragMode === 'rerank' }"
-                :aria-pressed="ragMode === 'rerank'"
-                @click="ragMode = 'rerank'"
-              >
-                双路精排
-              </button>
-              <button
-                type="button"
-                class="segment-item"
-                :class="{ active: ragMode === 'hybrid' }"
-                :aria-pressed="ragMode === 'hybrid'"
-                @click="ragMode = 'hybrid'"
-              >
-                双路混合
-              </button>
-              <button
-                type="button"
-                class="segment-item"
-                :class="{ active: ragMode === 'naive' }"
-                :aria-pressed="ragMode === 'naive'"
-                @click="ragMode = 'naive'"
-              >
-                基础向量
-              </button>
-              <button
-                type="button"
-                class="segment-item"
-                :class="{ active: ragMode === 'bm25' }"
-                :aria-pressed="ragMode === 'bm25'"
-                @click="ragMode = 'bm25'"
-              >
-                BM25
-              </button>
-            </div>
-
-            <!-- RAG 双域社区联合检索开关 -->
-            <button
-              v-if="getCurrentAssistant().type === 'rag'"
-              type="button"
-              class="apple-pill-btn community-scope-btn"
-              :class="{ active: includeCommunityKb }"
-              :aria-pressed="includeCommunityKb"
-              title="开启后同时检索个人私有文档与社区公开发布的技术文章"
-              @click="includeCommunityKb = !includeCommunityKb"
-            >
-              <i class="fas fa-globe" aria-hidden="true"></i>
-              <span>含社区公开库</span>
-            </button>
-
-            <!-- RAG 当前检索范围胶囊 -->
-            <div
-              v-if="getCurrentAssistant().type === 'rag' && (uploadedFileName || useGlobalKnowledgeBase)"
-              class="rag-active-pill"
-            >
-              <span class="rag-pill-dot" :class="{ global: useGlobalKnowledgeBase }"></span>
-              <span class="rag-pill-text">
-                {{ useGlobalKnowledgeBase ? '全库检索模式' : uploadedFileName }}
-              </span>
-              <button
-                type="button"
-                class="rag-pill-reset"
-                @click="resetRagDocument"
-              >
-                切换
-              </button>
-            </div>
-
-            <button
-              v-if="getCurrentAssistant().type === 'rag'"
-              type="button"
-              class="apple-pill-btn apple-btn-quiet"
-              @click="openGraphDialog"
-            >
-              图谱观测
-            </button>
-
-            <button
-              v-if="getCurrentAssistant().type === 'rag'"
-              type="button"
-              class="apple-pill-btn apple-btn-quiet"
-              @click="openEvalDialog"
-            >
-              消融评测
-            </button>
-
-            <button
-              v-if="messages.length > 0"
-              type="button"
-              class="apple-pill-btn apple-btn-quiet"
-              :disabled="isLoading"
-              @click="clearConversation"
-            >
-              新对话
-            </button>
-          </div>
-        </header>
-
-        <!-- 消息滚动区 -->
-        <div ref="messagesContainer" class="chat-messages custom-scroller">
-          <!-- 空状态欢迎台 -->
-          <div v-if="messages.length === 0" class="welcome-stage">
-            <div class="welcome-content">
-              <LiquidGlass
-                tag="div"
-                class="welcome-glass-orb"
-                tone="light"
-                :border-radius="24"
-                :blur="14"
-                :displacement-scale="14"
-              >
-                <span class="orb-inner" :class="`accent-${getCurrentAssistant().type}`">
-                  <i :class="getCurrentAssistant().icon" aria-hidden="true"></i>
-                </span>
-              </LiquidGlass>
-
-              <h3 class="welcome-heading">{{ getCurrentAssistant().name }}</h3>
-              <p class="welcome-desc">{{ getCurrentAssistant().description }}</p>
-
-              <!-- RAG 专属液态玻璃文档上传区 -->
-              <div v-if="getCurrentAssistant().type === 'rag'" class="rag-stage">
-                <div
-                  v-if="uploadedFileName || useGlobalKnowledgeBase"
-                  class="rag-ready-banner"
-                  :class="{ global: useGlobalKnowledgeBase }"
-                >
-                  <div class="rag-ready-text">
-                    <span class="rag-ready-dot"></span>
-                    <span v-if="useGlobalKnowledgeBase">
-                      已进入 <strong>全库检索模式</strong>，将基于所有已入库文档作答
-                    </span>
-                    <span v-else>
-                      已加载文档 <strong>{{ uploadedFileName }}</strong>，随时可以开始提问
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    class="apple-pill-btn apple-btn-secondary"
-                    @click="resetRagDocument"
-                  >
-                    {{ useGlobalKnowledgeBase ? '上传新文档' : '重新上传' }}
-                  </button>
-                </div>
-
-                <LiquidGlass
-                  v-else
-                  tag="div"
-                  class="rag-upload-card"
-                  :class="{ dragging: isDraggingRag }"
-                  tone="light"
-                  :border-radius="24"
-                  :blur="14"
-                  :displacement-scale="12"
-                  @dragover.prevent="isDraggingRag = true"
-                  @dragleave.prevent="isDraggingRag = false"
-                  @drop.prevent="handleRagDrop"
-                >
-                  <div class="rag-upload-inner">
-                    <p class="rag-upload-title">构建你的个人 RAG 知识库</p>
-                    <p class="rag-upload-hint">
-                      支持上传 PDF / Word (.docx) / Markdown / TXT 文档或同步站内文章，默认开启多轮指代消解 + ES IK BM25 与向量混合检索 + Rerank 精排
-                    </p>
-
-                    <input
-                      ref="ragFileInput"
-                      type="file"
-                      class="visually-hidden"
-                      accept=".pdf,.md,.markdown,.txt,.docx"
-                      @change="handleRagFileUpload"
-                    />
-
-                    <div class="rag-upload-actions">
-                      <button
-                        type="button"
-                        class="apple-pill-btn apple-btn-primary"
-                        :disabled="isUploading || isSyncingArticles"
-                        @click="triggerRagUpload"
-                      >
-                        <span v-if="isUploading" class="spinner-inline light"></span>
-                        <span>{{ isUploading ? '正在向量化...' : '上传文档 (PDF / MD / DOCX)' }}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        class="apple-pill-btn apple-btn-secondary"
-                        :disabled="isUploading || isSyncingArticles"
-                        @click="syncCommunityArticles"
-                      >
-                        <span v-if="isSyncingArticles" class="spinner-inline"></span>
-                        <span>{{ isSyncingArticles ? '同步中...' : '同步站内文章' }}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        class="apple-pill-btn apple-btn-secondary"
-                        :disabled="isUploading"
-                        @click="useGlobalKnowledgeBase = true"
-                      >
-                        直接全库检索
-                      </button>
-                    </div>
-                  </div>
-                </LiquidGlass>
-
-                <!-- 已入库文档列表（点击限定范围，支持删除） -->
-                <div v-if="ragDocuments.length > 0" class="rag-doc-library">
-                  <div class="rag-doc-library-header">
-                    <span>已入库文档（{{ ragDocuments.length }}）</span>
-                    <span class="rag-doc-tip">点击文档可限定单文档问答</span>
-                  </div>
-                  <div class="rag-doc-chips">
-                    <div
-                      v-for="doc in ragDocuments"
-                      :key="doc.id"
-                      class="rag-doc-chip"
-                      :class="{ active: uploadedFileName === doc.sourceName && !useGlobalKnowledgeBase }"
-                    >
-                      <button
-                        type="button"
-                        class="rag-doc-select"
-                        @click="selectRagDocument(doc)"
-                      >
-                        <span class="doc-type-tag" :class="doc.docType">
-                          {{ formatDocTypeShort(doc.docType) }}
-                        </span>
-                        <span class="doc-name">{{ doc.sourceName }}</span>
-                        <span class="doc-chunks">{{ doc.chunkCount }} 块</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="rag-doc-delete"
-                        title="从知识库移除"
-                        aria-label="从知识库移除"
-                        @click.stop="deleteRagDocument(doc)"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 快捷提问毛玻璃胶囊 -->
-              <div
-                v-if="!isUploading && (getCurrentAssistant().type !== 'rag' || uploadedFileName || useGlobalKnowledgeBase)"
-                class="quick-actions"
-              >
-                <button
-                  v-for="action in quickActions"
-                  :key="action.text"
-                  type="button"
-                  class="quick-prompt-chip"
-                  @click="sendQuickMessage(action.text)"
-                >
-                  {{ action.text }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 对话气泡流 -->
-          <div v-else class="message-stream">
-            <div
-              v-for="(message, index) in messages"
-              :key="index"
-              class="message-row"
-              :class="message.role === 'user' ? 'is-user' : 'is-assistant'"
-            >
-              <div
-                v-if="message.role !== 'user'"
-                class="message-avatar"
-                :class="`accent-${getCurrentAssistant().type}`"
-                aria-hidden="true"
-              >
-                <i :class="getCurrentAssistant().icon"></i>
-              </div>
-
-              <div class="message-column">
-                <div class="message-meta">
-                  <span class="message-sender">
-                    {{ message.role === 'user' ? '你' : getCurrentAssistant().name }}
-                  </span>
-                  <time class="message-time">{{ formatTime(message.timestamp) }}</time>
-                </div>
-
-                <div
-                  class="message-bubble"
-                  :class="message.role === 'user' ? 'bubble-user' : 'bubble-ai'"
-                >
-                  <div
-                    v-if="message.agentSteps && message.agentSteps.length > 0"
-                    class="agent-trace-row"
-                  >
-                    <span
-                      v-for="(stepItem, sIdx) in message.agentSteps"
-                      :key="sIdx"
-                      class="agent-trace-pill"
-                      :title="stepItem.preview || stepItem.label"
-                    >
-                      <i class="fas fa-wrench" aria-hidden="true"></i>
-                      {{ stepItem.label }}
-                    </span>
-                  </div>
-                  <div
-                    v-if="message.content"
-                    class="message-markdown"
-                    :class="{ 'is-streaming': message.isTyping }"
-                    v-html="formatMessage(message.content)"
-                  ></div>
-                  <div v-if="message.isTyping && !message.content" class="typing-status-row" aria-label="正在生成">
-                    <div class="typing-indicator">
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                    </div>
-                    <span class="typing-stage-text">{{ waitingStageText }}</span>
-                    <span v-if="waitingSeconds > 0" class="typing-elapsed">{{ waitingSeconds }}s</span>
-                  </div>
-
-                  <RagCitationList
-                    :message="message"
-                    :show-feedback="getCurrentAssistant().type === 'rag'"
-                    @toggle-citations="message.citationsOpen = !message.citationsOpen"
-                    @open-article="openCitedArticle"
-                    @submit-feedback="(rating) => submitMessageFeedback(index, rating)"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 底部悬浮液态玻璃输入台 -->
-        <footer class="chat-composer">
-          <div class="composer-shell">
-            <textarea
-              ref="messageInput"
-              v-model="inputMessage"
-              rows="1"
-              class="composer-textarea"
-              :placeholder="getCurrentAssistant().type === 'java' ? '输入你的 Java 或 Spring Boot 问题...' : '向 AI 助手提问...'"
-              :disabled="isLoading"
-              @keydown="handleKeyDown"
-              @input="handleInput"
-            ></textarea>
-
-            <div class="composer-controls">
-              <button
-                v-if="isLoading"
-                type="button"
-                class="composer-stop-btn"
-                title="停止生成"
-                aria-label="停止生成"
-                @click="stopGeneration"
-              >
-                <span class="stop-square"></span>
-              </button>
-              <button
-                v-else
-                type="button"
-                class="composer-send-btn"
-                :disabled="!inputMessage.trim()"
-                title="发送消息"
-                aria-label="发送消息"
-                @click="sendMessage"
-              >
-                <i class="fas fa-arrow-up" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="composer-footer">
-            <span class="composer-hint">
-              <kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行
-            </span>
-            <span class="composer-status">
-              <span v-if="isLoading" class="status-thinking">
-                <span class="spinner-inline"></span>
-                AI 正在生成回复...
-              </span>
-              <span v-else class="status-ready">
-                {{ getCurrentAssistant().name }} · 内容仅供参考
-              </span>
-            </span>
-          </div>
-        </footer>
-      </section>
+    <div v-if="notification.show" class="floating-toast" :class="`toast-${notification.type}`" role="status">
+      <span>{{ notification.message }}</span>
+      <button type="button" class="toast-close" @click="notification.show = false">×</button>
     </div>
 
-    <RagEvalModal
-      ref="evalModalRef"
-      @notify="({ message, type }) => showNotification(message, type)"
-      @corpus-seeded="onIotCorpusSeeded"
-    />
+    <div class="ai-studio-shell">
+      <AiSidebar
+        :assistants="assistants"
+        :selected-id="selectedAssistantId"
+        :collapsed="sidebarCollapsed"
+        :conversations="history.conversations.value"
+        :active-conversation-id="history.activeConversationId.value"
+        @toggle="sidebarCollapsed = !sidebarCollapsed"
+        @select="selectAssistant"
+        @new-conversation="startNewConversation"
+        @load-conversation="loadHistoryConversation"
+        @delete-conversation="deleteHistoryConversation"
+      />
 
-    <RagGraphModal
-      ref="graphModalRef"
-      @notify="({ message, type }) => showNotification(message, type)"
-    />
+      <section class="chat-main">
+        <AiTopbar
+          :assistant="currentAssistant"
+          v-model:rag-mode="ragMode"
+          :doc-count="kb.documents.value.length"
+          @open-kb="kbDrawerOpen = !kbDrawerOpen"
+          @open-graph="graphModalRef?.open()"
+          @open-eval="evalModalRef?.open()"
+          @clear="startNewConversation"
+        />
+
+        <div ref="messageListRef" class="messages-area" @scroll="streamScroll.handleScroll">
+          <div v-if="messages.length === 0" class="welcome-state">
+            <h2>{{ currentAssistant.name }}</h2>
+            <p>{{ currentAssistant.description }}</p>
+            <div class="sample-prompts">
+              <button
+                v-for="prompt in currentAssistant.samples"
+                :key="prompt"
+                type="button"
+                class="sample-chip"
+                @click="inputText = prompt; sendMessage()"
+              >
+                {{ prompt }}
+              </button>
+            </div>
+          </div>
+
+          <AiMessageItem
+            v-for="(msg, idx) in messages"
+            :key="msg.id || idx"
+            :message="msg"
+            :message-index="idx"
+            :assistant-name="currentAssistant.name"
+            :is-rag="currentAssistant.type === 'rag'"
+            @feedback="handleFeedback"
+          />
+        </div>
+
+        <footer class="composer-bar">
+          <div v-if="statusHint" class="status-hint">{{ statusHint }}</div>
+          <form class="composer-form" @submit.prevent="sendMessage">
+            <textarea
+              v-model="inputText"
+              rows="2"
+              placeholder="输入问题，按 Enter 发送，Shift+Enter 换行..."
+              @keydown.enter.exact.prevent="sendMessage"
+            ></textarea>
+            <button v-if="isStreaming" type="button" class="send-btn stop" @click="stopStreaming">停止</button>
+            <button v-else type="submit" class="send-btn" :disabled="!inputText.trim()">发送</button>
+          </form>
+        </footer>
+      </section>
+
+      <RagKnowledgeDrawer
+        v-if="currentAssistant.type === 'rag'"
+        :open="kbDrawerOpen"
+        :documents="kb.documents.value"
+        v-model:selected-file-name="kb.selectedFileName.value"
+        v-model:include-community="kb.includeCommunity.value"
+        :is-uploading="kb.isUploading.value"
+        :is-syncing="kb.isSyncingArticles.value"
+        :is-seeding="kb.isSeedingCorpus.value"
+        @close="kbDrawerOpen = false"
+        @upload="kb.uploadFile"
+        @sync-articles="kb.syncArticles"
+        @seed-corpus="kb.seedIotCorpus"
+        @delete-doc="kb.removeDocument"
+      />
+    </div>
+
+    <RagEvalModal ref="evalModalRef" @notify="showNotify" @corpus-seeded="kb.fetchDocuments" />
+    <RagGraphModal ref="graphModalRef" @notify="showNotify" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import { useAuthStore } from '@/store/auth'
-import { useRouter } from 'vue-router'
-import { aiAPI, articleAPI } from '@/api'
-import tokenManager from '@/utils/token-manager'
-import LiquidGlass from '@/components/LiquidGlass.vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
+import { aiAPI } from '@/api'
+import AiSidebar from '@/components/ai/AiSidebar.vue'
+import AiTopbar from '@/components/ai/AiTopbar.vue'
+import AiMessageItem from '@/components/ai/AiMessageItem.vue'
+import RagKnowledgeDrawer from '@/components/ai/RagKnowledgeDrawer.vue'
 import RagEvalModal from '@/components/ai/RagEvalModal.vue'
 import RagGraphModal from '@/components/ai/RagGraphModal.vue'
-import RagCitationList from '@/components/ai/RagCitationList.vue'
-import {
-  formatDocTypeShort,
-  formatMessage,
-  formatSearchResult,
-  formatWeatherResult
-} from '@/utils/ai-message-format'
-import { streamSse } from '@/utils/sse-client'
+import { useStreamScroll } from '@/composables/ai/useStreamScroll'
+import { useConversationHistory } from '@/composables/ai/useConversationHistory'
+import { useKnowledgeBase } from '@/composables/ai/useKnowledgeBase'
+import { useRagStream } from '@/composables/ai/useRagStream'
+import { useAgentStream } from '@/composables/ai/useAgentStream'
 
-const getApiBaseUrl = () => {
-  let envApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL
-  if (envApiUrl) {
-    if (!envApiUrl.includes('/api')) {
-      envApiUrl = `${envApiUrl.replace(/\/$/, '')}/api`
-    }
-    if (typeof window !== 'undefined' && window.location.protocol === 'https:' && envApiUrl.startsWith('http://')) {
-      envApiUrl = envApiUrl.replace('http://', 'https://')
-    }
-    return envApiUrl
-  }
-  if (import.meta.env.DEV || import.meta.env.MODE === 'preview') {
-    return '/api'
-  }
-  return 'https://api.hivelumi.com/api'
-}
+const route = useRoute()
 
-let activeStreamController = null
-let streamEpoch = 0
-let notificationTimer = null
-let waitingTimer = null
-const waitingSeconds = ref(0)
-
-const authStore = useAuthStore()
-const router = useRouter()
-
-const messages = ref([])
-const inputMessage = ref('')
-const isLoading = ref(false)
-const isFullscreen = ref(false)
-const sidebarCollapsed = ref(false)
-const selectedAssistant = ref('ai-assistant')
-const messagesContainer = ref(null)
-const messageInput = ref(null)
-const notification = ref({ show: false, message: '', type: 'info' })
-
-const aiAssistants = ref([
+const assistants = [
   {
-    id: 'ai-assistant',
-    name: 'AI 智能助手',
-    description: '通用智能体，支持检索与多步推理',
-    icon: 'fas fa-wand-magic-sparkles',
-    status: 'online',
-    endpoint: '/ai/manus/chat',
-    type: 'general'
-  },
-  {
-    id: 'java-guider',
-    name: 'Java 学习指导',
-    description: 'Java 生态、Spring Boot 与架构解析',
-    icon: 'fas fa-code',
-    status: 'online',
-    endpoint: '/ai/java_guider/chat/sse/emitter',
-    type: 'java'
-  },
-  {
-    id: 'knowledge-base',
-    name: '知识库助手',
-    description: '基于上传文档的 RAG 语义检索问答',
+    id: 'rag',
+    type: 'rag',
+    name: '知识库 RAG 问答',
     icon: 'fas fa-book-open',
-    status: 'online',
-    endpoint: '/ai/rag/chat/stream',
-    type: 'rag'
+    description: 'Hybrid + PPR 图谱 + Rerank 溯源问答',
+    samples: [
+      'Modbus-RTU 异常码 0x02 与 RS-485 DE/RE 时序如何排查？',
+      '边缘网关如何结合 RingBuffer 与指数退避防重连风暴？'
+    ]
+  },
+  {
+    id: 'iot-advisor',
+    type: 'advisor',
+    name: '物联网固件顾问',
+    icon: 'fas fa-microchip',
+    description: 'ESP32 / STM32 / FreeRTOS / 协议栈',
+    samples: [
+      'STM32H7 开启 D-Cache 后 UART DMA 接收有哪些坑？',
+      'SHT3x 温度跳变到 98℃ 如何逐层排查？'
+    ]
+  },
+  {
+    id: 'ops-agent',
+    type: 'agent',
+    name: 'IotOpsAgent 诊断体',
+    icon: 'fas fa-robot',
+    description: '联动设备遥测查询与报文工具',
+    samples: [
+      '查询节点 gw-stm32-rs485-01 当前状态与最近故障',
+      '解析 Modbus-RTU 报文 01 03 04 00 FA 02 10 FF EE'
+    ]
   }
-])
+]
 
-const RAG_CONV_STORAGE_KEY = 'hive_rag_conversation_id'
-const JAVA_CONV_STORAGE_KEY = 'hive_java_conversation_id'
-const MANUS_CONV_STORAGE_KEY = 'hive_manus_conversation_id'
-
-const getOrInitConversationId = (storageKey, prefix) => {
-  try {
-    const saved = localStorage.getItem(storageKey)
-    if (saved) return saved
-    const created = `${prefix}_${Date.now()}`
-    localStorage.setItem(storageKey, created)
-    return created
-  } catch {
-    return `${prefix}_${Date.now()}`
-  }
-}
-
-const persistConversationId = (storageKey, id) => {
-  try {
-    localStorage.setItem(storageKey, id)
-  } catch {
-    // ignore storage errors
-  }
-}
-
-const isUploading = ref(false)
-const isSyncingArticles = ref(false)
-const isDraggingRag = ref(false)
-const uploadedFileName = ref(null)
-const useGlobalKnowledgeBase = ref(false)
+const selectedAssistantId = ref('rag')
+const sidebarCollapsed = ref(false)
+const kbDrawerOpen = ref(false)
 const ragMode = ref('advanced')
-const includeCommunityKb = ref(true)
-const ragConversationId = ref(getOrInitConversationId(RAG_CONV_STORAGE_KEY, 'rag'))
-const javaConversationId = ref(getOrInitConversationId(JAVA_CONV_STORAGE_KEY, 'java'))
-const manusConversationId = ref(getOrInitConversationId(MANUS_CONV_STORAGE_KEY, 'manus'))
-const ragConversations = ref([])
-const manusConversations = ref([])
-const serverWaitingStage = ref('')
-const ragDocuments = ref([])
-const ragFileInput = ref(null)
+const inputText = ref('')
+const messages = ref([])
+const isStreaming = ref(false)
+const statusHint = ref('')
+const notification = ref({ show: false, message: '', type: 'info' })
+const messageListRef = ref(null)
 const evalModalRef = ref(null)
 const graphModalRef = ref(null)
 
-const historyConversations = computed(() => {
-  return getCurrentAssistant().type === 'general' ? manusConversations.value : ragConversations.value
-})
-
-const activeHistoryConversationId = computed(() => {
-  return getCurrentAssistant().type === 'general' ? manusConversationId.value : ragConversationId.value
-})
-
-const openEvalDialog = () => {
-  evalModalRef.value?.open()
-}
-
-const openGraphDialog = () => {
-  graphModalRef.value?.open()
-}
-
-const onIotCorpusSeeded = async () => {
-  await loadRagDocuments()
-  useGlobalKnowledgeBase.value = true
-  uploadedFileName.value = null
-}
-
-const submitMessageFeedback = async (msgIndex, rating) => {
-  const target = messages.value[msgIndex]
-  if (!target || target.feedback === rating) return
-  try {
-    await aiAPI.submitRagFeedback({
-      conversationId: ragConversationId.value,
-      messageIndex: msgIndex,
-      rating
-    })
-    target.feedback = rating
-    showNotification(rating === 'up' ? '感谢你的肯定！' : '已记录反馈，将用于检索优化', 'success')
-  } catch (error) {
-    showNotification('反馈提交失败', 'danger')
-  }
-}
-
-const showNotification = (message, type = 'info') => {
+let toastTimer = null
+const showNotify = ({ message, type = 'info' }) => {
   notification.value = { show: true, message, type }
-  if (notificationTimer) clearTimeout(notificationTimer)
-  notificationTimer = setTimeout(() => {
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
     notification.value.show = false
-  }, 3200)
+  }, 3500)
 }
 
-const loadRagDocuments = async () => {
-  try {
-    ragDocuments.value = await aiAPI.getRagDocuments()
-  } catch (error) {
-    console.debug('加载知识库文档列表失败:', error)
-  }
+const currentAssistant = computed(() => assistants.find((a) => a.id === selectedAssistantId.value) || assistants[0])
+const streamScroll = useStreamScroll(messageListRef)
+const history = useConversationHistory()
+const kb = useKnowledgeBase(showNotify)
+const ragStream = useRagStream()
+const agentStream = useAgentStream()
+
+const assistantHistoryType = () => {
+  if (currentAssistant.value.type === 'rag') return 'rag'
+  if (currentAssistant.value.type === 'agent') return 'manus'
+  return 'iot-advisor'
 }
 
-const loadRagConversations = async () => {
-  try {
-    ragConversations.value = await aiAPI.getRagConversations('rag', 20)
-  } catch (error) {
-    console.debug('加载历史会话列表失败:', error)
-  }
+const stopStreaming = () => {
+  ragStream.cancel()
+  agentStream.cancel()
+  isStreaming.value = false
+  statusHint.value = ''
 }
 
-const loadManusConversations = async () => {
-  try {
-    manusConversations.value = await aiAPI.getRagConversations('manus', 20)
-  } catch (error) {
-    console.debug('加载智能体历史会话失败:', error)
-  }
+const startNewConversation = () => {
+  stopStreaming()
+  messages.value = []
+  history.activeConversationId.value = history.createConversationId(assistantHistoryType())
+  streamScroll.resetFollow()
 }
 
-const loadConversationMessages = async (convId) => {
-  if (!convId) return
-  stopGeneration()
-  const isGeneral = getCurrentAssistant().type === 'general'
-  if (isGeneral) {
-    manusConversationId.value = convId
-    persistConversationId(MANUS_CONV_STORAGE_KEY, convId)
-  } else {
-    ragConversationId.value = convId
-    persistConversationId(RAG_CONV_STORAGE_KEY, convId)
-  }
+const selectAssistant = async (id) => {
+  if (id === selectedAssistantId.value) return
+  stopStreaming()
+  selectedAssistantId.value = id
+  startNewConversation()
+  await history.fetchConversations(assistantHistoryType(), 20)
+}
+
+const loadHistoryConversation = async (convId) => {
+  stopStreaming()
   try {
-    const rows = await aiAPI.getRagConversationMessages(convId)
-    messages.value = (rows || []).map((row) => ({
-      role: row.role,
-      content: row.content,
-      timestamp: row.gmtCreate ? new Date(row.gmtCreate) : new Date(),
-      rewrittenQuery: row.rewrittenQuery || '',
-      citations: Array.isArray(row.citations) ? row.citations : [],
-      citationsOpen: false
+    const rows = await history.loadMessages(convId, assistantHistoryType())
+    messages.value = rows.map((r, i) => ({
+      id: r.id || `hist-${i}`,
+      role: r.role,
+      content: r.content,
+      citations: r.citations || [],
+      meta: null,
+      feedback: null
     }))
-    await scrollToBottom()
-  } catch (error) {
-    showNotification('恢复历史会话失败：' + (error.message || '请稍后重试'), 'danger')
+    await streamScroll.scrollToBottom(true)
+  } catch {
+    showNotify({ message: '加载历史会话失败', type: 'danger' })
   }
 }
 
-const removeHistoryConversation = async (convId) => {
-  const isGeneral = getCurrentAssistant().type === 'general'
+const deleteHistoryConversation = async (convId) => {
   try {
-    await aiAPI.deleteRagConversation(convId)
-    if (isGeneral) {
-      manusConversations.value = manusConversations.value.filter((c) => c.conversationId !== convId)
-      if (manusConversationId.value === convId) {
-        messages.value = []
-        const nextId = `manus_${Date.now()}`
-        manusConversationId.value = nextId
-        persistConversationId(MANUS_CONV_STORAGE_KEY, nextId)
-      }
-    } else {
-      ragConversations.value = ragConversations.value.filter((c) => c.conversationId !== convId)
-      if (ragConversationId.value === convId) {
-        messages.value = []
-        const nextId = `rag_${Date.now()}`
-        ragConversationId.value = nextId
-        persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
-      }
-    }
-    showNotification('已删除历史会话', 'success')
-  } catch (error) {
-    showNotification('删除会话失败：' + (error.message || '请稍后重试'), 'danger')
-  }
-}
-
-const openCitedArticle = async (articleId) => {
-  if (!articleId) return
-  try {
-    const article = await articleAPI.getArticleById(articleId)
-    if (article && article.slug) {
-      router.push(`/article/${article.slug}`)
-    } else {
-      showNotification('原文章暂不可访问', 'info')
-    }
-  } catch (error) {
-    showNotification('跳转原文章失败', 'danger')
-  }
-}
-
-const selectRagDocument = (doc) => {
-  uploadedFileName.value = doc.sourceName
-  useGlobalKnowledgeBase.value = false
-  const nextId = `rag_${Date.now()}`
-  ragConversationId.value = nextId
-  persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
-  showNotification(`已限定检索范围：《${doc.sourceName}》`, 'info')
-}
-
-const deleteRagDocument = async (doc) => {
-  try {
-    await aiAPI.deleteRagDocument(doc.id)
-    ragDocuments.value = ragDocuments.value.filter((d) => d.id !== doc.id)
-    if (uploadedFileName.value === doc.sourceName) {
-      uploadedFileName.value = null
-    }
-    showNotification(`已移除文档「${doc.sourceName}」`, 'success')
-  } catch (error) {
-    showNotification('删除文档失败：' + (error.message || '请稍后重试'), 'danger')
-  }
-}
-
-const syncCommunityArticles = async () => {
-  try {
-    isSyncingArticles.value = true
-    const res = await aiAPI.syncArticlesToRag()
-    const synced = res?.syncedArticles ?? 0
-    const chunks = res?.totalChunks ?? 0
-    await loadRagDocuments()
-    if (synced > 0) {
-      useGlobalKnowledgeBase.value = true
-      uploadedFileName.value = null
-      showNotification(`已同步 ${synced} 篇站内文章（共 ${chunks} 个语义切片）`, 'success')
-    } else {
-      showNotification('暂无可同步的已发布文章', 'info')
-    }
-  } catch (error) {
-    showNotification('同步站内文章失败：' + (error?.data?.message || error.message || '请检查 ES 服务'), 'danger')
-  } finally {
-    isSyncingArticles.value = false
-  }
-}
-
-const quickActions = computed(() => {
-  const currentAssistant = getCurrentAssistant()
-  if (currentAssistant.type === 'java') {
-    return [
-      { text: '如何系统学习 Java？' },
-      { text: 'Spring Boot 最佳实践' },
-      { text: 'JVM 垃圾回收机制解析' },
-      { text: '高并发场景下如何用好 Redis？' },
-      { text: '常见设计模式与应用场景' },
-      { text: 'MySQL 索引优化要点' }
-    ]
-  }
-  if (currentAssistant.type === 'rag') {
-    return [
-      { text: '总结这篇文档的核心内容' },
-      { text: '文档的关键观点有哪些？' },
-      { text: '提炼其中的核心数据与结论' },
-      { text: '详细解释第一部分的实现原理' }
-    ]
-  }
-  return [
-    { text: '校验 Modbus-RTU 报文 01 03 00 00 00 02 C4 0B' },
-    { text: '帮我诊断 MQTT 主题 iot/+/sensor/# 与 cleanSession 重连配置' },
-    { text: '解释一下什么是 RAG 混合检索与重排架构' },
-    { text: '帮我构思一篇物联网网关研发技术博客大纲' },
-    { text: '帮我润色一段技术文档' },
-    { text: '做一次代码结构审查' }
-  ]
-})
-
-const getCurrentAssistant = () => {
-  return aiAssistants.value.find((a) => a.id === selectedAssistant.value) || aiAssistants.value[0]
-}
-
-const selectAssistant = (assistantId) => {
-  if (selectedAssistant.value === assistantId) return
-  stopGeneration()
-  selectedAssistant.value = assistantId
-  messages.value = []
-  if (assistantId === 'knowledge-base') {
-    loadRagDocuments()
-    loadRagConversations()
-    loadConversationMessages(ragConversationId.value)
-  } else if (assistantId === 'ai-assistant') {
-    loadManusConversations()
-    loadConversationMessages(manusConversationId.value)
-  }
-}
-
-const clearConversation = () => {
-  stopGeneration()
-  messages.value = []
-  if (getCurrentAssistant().type === 'rag') {
-    const nextId = `rag_${Date.now()}`
-    ragConversationId.value = nextId
-    persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
-  } else if (getCurrentAssistant().type === 'java') {
-    const nextId = `java_${Date.now()}`
-    javaConversationId.value = nextId
-    persistConversationId(JAVA_CONV_STORAGE_KEY, nextId)
-  } else {
-    const nextId = `manus_${Date.now()}`
-    manusConversationId.value = nextId
-    persistConversationId(MANUS_CONV_STORAGE_KEY, nextId)
-  }
-}
-
-const waitingStageText = computed(() => {
-  if (serverWaitingStage.value) {
-    return serverWaitingStage.value
-  }
-  const type = getCurrentAssistant().type
-  if (type === 'rag') {
-    if (ragMode.value === 'advanced') return '正在结合上下文改写查询、执行并发检索与 Rerank 精排...'
-    if (ragMode.value === 'rerank') return '正在执行双路混合检索与 Rerank 精排...'
-    if (ragMode.value === 'hybrid') return '正在执行 ES IK BM25 + 向量双路 RRF 检索...'
-    if (ragMode.value === 'bm25') return '正在执行 Elasticsearch IK BM25 全文检索...'
-    return '正在执行基础向量检索...'
-  }
-  if (type === 'java') {
-    return '正在思考并组织技术解答...'
-  }
-  return '正在思考并生成回复...'
-})
-
-const startWaitingTimer = () => {
-  stopWaitingTimer()
-  waitingSeconds.value = 0
-  waitingTimer = setInterval(() => {
-    waitingSeconds.value += 1
-  }, 1000)
-}
-
-const stopWaitingTimer = () => {
-  if (waitingTimer) {
-    clearInterval(waitingTimer)
-    waitingTimer = null
-  }
-  waitingSeconds.value = 0
-  serverWaitingStage.value = ''
-}
-
-const stopGeneration = () => {
-  streamEpoch++
-  stopWaitingTimer()
-  if (activeStreamController) {
-    activeStreamController.abort()
-    activeStreamController = null
-  }
-  isLoading.value = false
-  const last = messages.value[messages.value.length - 1]
-  if (last && last.isTyping) {
-    last.isTyping = false
-  }
-}
-
-const toggleSidebar = () => {
-  sidebarCollapsed.value = !sidebarCollapsed.value
-}
-
-const triggerRagUpload = () => {
-  ragFileInput.value?.click()
-}
-
-const uploadRagFile = async (file) => {
-  if (!file) return
-  const lower = file.name.toLowerCase()
-  const isSupported =
-    file.type === 'application/pdf' ||
-    lower.endsWith('.pdf') ||
-    lower.endsWith('.md') ||
-    lower.endsWith('.markdown') ||
-    lower.endsWith('.txt') ||
-    lower.endsWith('.docx')
-  if (!isSupported) {
-    showNotification('目前仅支持 PDF、Word (.docx)、Markdown (.md) 或文本 (.txt) 文档', 'danger')
-    return
-  }
-
-  try {
-    isUploading.value = true
-    await aiAPI.uploadRagDocument(file)
-    uploadedFileName.value = file.name
-    useGlobalKnowledgeBase.value = false
-    await loadRagDocuments()
-    showNotification(`文档「${file.name}」向量化完成`, 'success')
-    messages.value.push({
-      role: 'assistant',
-      content: `已成功解析文档 **${file.name}**。\n\n你可以开始向我提问关于这份文档的任何细节，回答将自动附带原文引用出处。`,
-      timestamp: new Date()
-    })
-  } catch (error) {
-    console.error('文档上传失败:', error)
-    if (error.status === 401 || (error.response && error.response.status === 401)) {
-      showNotification('请先登录后再使用知识库功能', 'danger')
-    } else {
-      showNotification('文档提取失败：' + (error.message || '未知错误'), 'danger')
-    }
-  } finally {
-    isUploading.value = false
-    if (ragFileInput.value) {
-      ragFileInput.value.value = ''
-    }
-  }
-}
-
-const handleRagFileUpload = async (event) => {
-  const file = event.target.files?.[0]
-  await uploadRagFile(file)
-}
-
-const handleRagDrop = async (event) => {
-  isDraggingRag.value = false
-  const file = event.dataTransfer?.files?.[0]
-  await uploadRagFile(file)
-}
-
-const resetRagDocument = () => {
-  stopGeneration()
-  uploadedFileName.value = null
-  useGlobalKnowledgeBase.value = false
-  messages.value = []
-  const nextId = `rag_${Date.now()}`
-  ragConversationId.value = nextId
-  persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
-}
-
-const sendQuickMessage = (text) => {
-  inputMessage.value = text
-  sendMessage()
-}
-
-const handleKeyDown = (event) => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    sendMessage()
-  }
-}
-
-const handleInput = () => {
-  const textarea = messageInput.value
-  if (textarea) {
-    textarea.style.height = 'auto'
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 132)}px`
+    await history.deleteConversation(convId, assistantHistoryType())
+    if (!history.activeConversationId.value) startNewConversation()
+  } catch {
+    showNotify({ message: '删除会话失败', type: 'danger' })
   }
 }
 
 const sendMessage = async () => {
-  if (!inputMessage.value.trim() || isLoading.value) return
-
-  const currentInput = inputMessage.value.trim()
-  messages.value.push({
-    role: 'user',
-    content: currentInput,
-    timestamp: new Date()
-  })
-
-  inputMessage.value = ''
-  if (messageInput.value) {
-    messageInput.value.style.height = 'auto'
+  const question = inputText.value.trim()
+  if (!question || isStreaming.value) return
+  if (!history.activeConversationId.value) {
+    history.activeConversationId.value = history.createConversationId(assistantHistoryType())
   }
 
-  messages.value.push({
+  inputText.value = ''
+  messages.value.push({ id: `u-${Date.now()}`, role: 'user', content: question })
+  const assistantMsg = {
+    id: `a-${Date.now()}`,
     role: 'assistant',
     content: '',
-    isTyping: true,
-    timestamp: new Date()
-  })
-
-  await scrollToBottom()
+    citations: [],
+    meta: null,
+    feedback: null,
+    query: question
+  }
+  messages.value.push(assistantMsg)
+  const msgIdx = messages.value.length - 1
+  isStreaming.value = true
+  streamScroll.resetFollow()
+  await streamScroll.scrollToBottom(true)
 
   try {
-    isLoading.value = true
-    startWaitingTimer()
-    const assistant = getCurrentAssistant()
-    await callAiAPI(assistant, currentInput)
-  } catch (error) {
-    if (error?.name !== 'AbortError') {
-      console.error('AI对话失败:', error)
-      const last = messages.value[messages.value.length - 1]
-      if (last && last.role === 'assistant' && !last.content) {
-        messages.value.pop()
-        messages.value.push({
-          role: 'assistant',
-          content: '抱歉，AI 助手暂时无法响应，请稍后再试。',
-          timestamp: new Date()
-        })
-      }
+    if (currentAssistant.value.type === 'rag') {
+      await ragStream.sendRagMessage({
+        question,
+        mode: ragMode.value,
+        conversationId: history.activeConversationId.value,
+        fileName: kb.selectedFileName.value,
+        includeCommunity: kb.includeCommunity.value,
+        onStatus: (s) => { statusHint.value = s?.message || '检索中...' },
+        onMeta: (m) => { messages.value[msgIdx].meta = m; statusHint.value = '' },
+        onCitations: (c) => { messages.value[msgIdx].citations = Array.isArray(c) ? c : [] },
+        onDelta: (text) => {
+          messages.value[msgIdx].content += text
+          streamScroll.scrollToBottom(false)
+        },
+        onError: (err) => {
+          messages.value[msgIdx].content += `\n\n> 错误：${err?.message || err}`
+        }
+      })
+    } else if (currentAssistant.value.type === 'advisor') {
+      await agentStream.sendIotAdvisor({
+        message: question,
+        conversationId: history.activeConversationId.value,
+        onDelta: (text) => {
+          messages.value[msgIdx].content += text
+          streamScroll.scrollToBottom(false)
+        },
+        onError: (err) => {
+          messages.value[msgIdx].content += `\n\n> 错误：${err?.message || err}`
+        }
+      })
+    } else {
+      await agentStream.sendIotOpsAgent({
+        message: question,
+        conversationId: history.activeConversationId.value,
+        onDelta: (text) => {
+          messages.value[msgIdx].content += text
+          streamScroll.scrollToBottom(false)
+        },
+        onError: (err) => {
+          messages.value[msgIdx].content += `\n\n> 错误：${err?.message || err}`
+        }
+      })
+    }
+    history.fetchConversations(assistantHistoryType(), 20)
+  } catch (err) {
+    if (err?.name !== 'AbortError') {
+      messages.value[msgIdx].content += `\n\n> 请求失败：${err?.message || '请稍后重试'}`
     }
   } finally {
-    stopWaitingTimer()
-    isLoading.value = false
-    const last = messages.value[messages.value.length - 1]
-    if (last && last.isTyping) {
-      last.isTyping = false
-    }
-    await scrollToBottom()
+    isStreaming.value = false
+    statusHint.value = ''
   }
 }
 
-const callAiAPI = async (assistant, message) => {
-  if (assistant.type === 'java') {
-    await callJavaGuiderAPI(message, javaConversationId.value)
-  } else if (assistant.type === 'general') {
-    await callManusAPI(message)
-  } else if (assistant.type === 'rag') {
-    await callRagAPI(message)
-  }
-}
-
-const callRagAPI = async (message) => {
-  const myEpoch = ++streamEpoch
+const handleFeedback = async ({ index, rating }) => {
+  const msg = messages.value[index]
+  if (!msg) return
   try {
-    let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}&mode=${encodeURIComponent(ragMode.value)}&conversationId=${encodeURIComponent(ragConversationId.value)}&includeCommunity=${includeCommunityKb.value}`
-    if (uploadedFileName.value && !useGlobalKnowledgeBase.value) {
-      url += `&fileName=${encodeURIComponent(uploadedFileName.value)}`
-    }
-
-    const token = tokenManager.getToken()
-    const headers = {
-      Accept: 'text/event-stream',
-      'Cache-Control': 'no-cache'
-    }
-    if (token) {
-      headers.Authorization = `Bearer ${token}`
-    }
-
-    activeStreamController?.abort()
-    activeStreamController = new AbortController()
-    messages.value.pop()
-    const msgIdx = messages.value.push({
-      role: 'assistant',
-      content: '',
-      timestamp: new Date(),
-      isTyping: true,
-      ragMode: ragMode.value,
-      rerankApplied: false,
-      rewrittenQuery: '',
-      retrievalSummary: '',
-      citations: [],
-      citationsOpen: false
-    }) - 1
-
-    await streamSse({
-      url,
-      headers,
-      signal: activeStreamController.signal,
-      onEvent: async (eventName, payload) => {
-        if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
-        if (eventName === 'status') {
-          try {
-            const status = JSON.parse(payload)
-            if (status?.message) {
-              serverWaitingStage.value = status.message
-            }
-          } catch {
-            // ignore malformed status event
-          }
-        } else if (eventName === 'meta') {
-          try {
-            const meta = JSON.parse(payload)
-            messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
-            messages.value[msgIdx].ragMode = meta.mode || ragMode.value
-            messages.value[msgIdx].rerankApplied = Boolean(meta.rerankApplied)
-            const parts = []
-            if (meta.routeType === 'GLOBAL_SUMMARY') parts.push('路由：全局综述')
-            else if (meta.routeType === 'EXACT_TERM') parts.push('路由：精确直通')
-            else if (meta.routeType === 'MULTI_HOP') parts.push('路由：多跳并行')
-            if (meta.cacheHit) parts.push('检索缓存命中')
-            if (meta.rewrittenQuery) parts.push(`改写：${meta.rewrittenQuery}`)
-            if (meta.vectorCandidates != null || meta.bm25Candidates != null) {
-              parts.push(`向量候选 ${meta.vectorCandidates ?? 0} / BM25 候选 ${meta.bm25Candidates ?? 0}`)
-            }
-            if (meta.parentExpandedCount > 0) parts.push(`父块上下文扩展 ${meta.parentExpandedCount} 条`)
-            if (meta.rerankApplied) parts.push('Rerank 精排')
-            if (meta.latencyMs != null) parts.push(`耗时 ${meta.latencyMs}ms`)
-            messages.value[msgIdx].retrievalSummary = parts.join(' | ')
-          } catch {
-            // ignore malformed meta event
-          }
-        } else if (eventName === 'citations') {
-          try {
-            const parsedCitations = JSON.parse(payload)
-            if (Array.isArray(parsedCitations)) {
-              messages.value[msgIdx].citations = parsedCitations
-            }
-          } catch {
-            // ignore malformed citations event
-          }
-        } else {
-          messages.value[msgIdx].content += payload
-          await scrollToBottom()
-        }
-      }
+    await aiAPI.submitRagFeedback({
+      conversationId: history.activeConversationId.value,
+      messageIndex: index,
+      rating,
+      query: msg.query || '',
+      answer: (msg.content || '').slice(0, 1200),
+      citations: msg.citations || null
     })
-
-    if (myEpoch === streamEpoch && messages.value[msgIdx]) {
-      messages.value[msgIdx].isTyping = false
-      loadRagConversations()
-    }
-  } catch (error) {
-    if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
-    console.error('RAG知识库问答调用失败:', error)
-    messages.value.pop()
-    messages.value.push({
-      role: 'assistant',
-      content: '抱歉，知识库助手暂时无法响应您的请求。',
-      timestamp: new Date()
-    })
+    msg.feedback = rating
+    showNotify({ message: rating === 'up' ? '已记录正向反馈' : '已记录反馈并失效相关缓存', type: 'success' })
+  } catch {
+    showNotify({ message: '提交反馈失败', type: 'danger' })
   }
 }
 
-const callJavaGuiderAPI = async (message, conversationId) => {
-  const myEpoch = ++streamEpoch
-  try {
-    const url = `${getApiBaseUrl()}/ai/java_guider/chat/sse/emitter?message=${encodeURIComponent(message)}&conversationId=${conversationId}`
-
-    const token = tokenManager.getToken()
-    const headers = {
-      Accept: 'text/event-stream',
-      'Cache-Control': 'no-cache'
-    }
-    if (token) {
-      headers.Authorization = `Bearer ${token}`
-    }
-
-    activeStreamController?.abort()
-    activeStreamController = new AbortController()
-    messages.value.pop()
-    const msgIdx = messages.value.push({
-      role: 'assistant',
-      content: '',
-      timestamp: new Date(),
-      isTyping: true
-    }) - 1
-
-    await streamSse({
-      url,
-      headers,
-      signal: activeStreamController.signal,
-      onEvent: async (_eventName, payload) => {
-        if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
-        messages.value[msgIdx].content += payload
-        await scrollToBottom()
-      }
-    })
-
-    if (myEpoch === streamEpoch && messages.value[msgIdx]) {
-      messages.value[msgIdx].isTyping = false
-    }
-  } catch (error) {
-    if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
-    console.error('Java指导API调用失败:', error)
-    messages.value.pop()
-    messages.value.push({
-      role: 'assistant',
-      content: '抱歉，Java 学习指导暂时无法响应，请稍后再试。',
-      timestamp: new Date()
-    })
+onMounted(async () => {
+  const requested = String(route.query.assistant || '')
+  if (assistants.some((a) => a.id === requested)) {
+    selectedAssistantId.value = requested
   }
-}
-
-const callManusAPI = async (message) => {
-  const myEpoch = ++streamEpoch
-  activeStreamController?.abort()
-  activeStreamController = new AbortController()
-
-  let url = `${getApiBaseUrl()}/ai/manus/chat?message=${encodeURIComponent(message)}`
-  if (manusConversationId.value) {
-    url += `&conversationId=${encodeURIComponent(manusConversationId.value)}`
-  }
-  const token = tokenManager.getToken()
-  const headers = {
-    Accept: 'text/event-stream',
-    'Cache-Control': 'no-cache'
-  }
-  if (token) headers.Authorization = `Bearer ${token}`
-
-  messages.value.pop()
-  const msgIdx = messages.value.push({
-    role: 'assistant',
-    content: '',
-    agentSteps: [],
-    isTyping: true,
-    timestamp: new Date()
-  }) - 1
-
-  try {
-    await streamSse({
-      url,
-      headers,
-      signal: activeStreamController.signal,
-      onEvent: async (eventName, payload) => {
-        if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
-        if (eventName === 'status') {
-          try {
-            const status = JSON.parse(payload)
-            if (status?.message) serverWaitingStage.value = status.message
-          } catch {
-            // ignore malformed status
-          }
-          return
-        }
-        if (eventName === 'tool_call') {
-          try {
-            const info = JSON.parse(payload)
-            const tools = Array.isArray(info?.tools) ? info.tools.join(', ') : 'tool'
-            serverWaitingStage.value = `正在调用工具：${tools}...`
-            messages.value[msgIdx].agentSteps.push({ label: `调用 ${tools}`, preview: '' })
-          } catch {
-            // ignore
-          }
-          return
-        }
-        if (eventName === 'tool_result') {
-          try {
-            const info = JSON.parse(payload)
-            const steps = messages.value[msgIdx].agentSteps
-            if (steps.length > 0 && info?.preview) {
-              steps[steps.length - 1].preview = info.preview
-            }
-          } catch {
-            // ignore
-          }
-          return
-        }
-        if (eventName === 'delta') {
-          try {
-            const parsed = JSON.parse(payload)
-            if (typeof parsed?.text === 'string') {
-              messages.value[msgIdx].content += parsed.text
-              await scrollToBottom()
-              return
-            }
-          } catch {
-            // fallback to plain text below
-          }
-        }
-        const processed = processManusResponse(payload)
-        if (processed) {
-          messages.value[msgIdx].content += processed
-          await scrollToBottom()
-        }
-      }
-    })
-    if (myEpoch === streamEpoch && messages.value[msgIdx]) {
-      loadManusConversations()
-    }
-  } catch (error) {
-    if (error?.name !== 'AbortError' && myEpoch === streamEpoch) {
-      throw error
-    }
-  } finally {
-    if (myEpoch === streamEpoch && messages.value[msgIdx]) {
-      messages.value[msgIdx].isTyping = false
-    }
-  }
-}
-
-const processManusResponse = (data) => {
-  try {
-    if (data.includes('步骤') && data.includes('结果')) {
-      const toolResultMatch = data.match(/步骤\s+\d+\s+结果:\s*工具\s+(\w+)\s+执行结果:\s*"(.+)"/)
-      if (toolResultMatch && toolResultMatch.length >= 3) {
-        const toolName = toolResultMatch[1]
-        const result = toolResultMatch[2]
-        if (toolName === 'getDailyForecast') return formatWeatherResult(result)
-        if (toolName === 'searchWeb') return formatSearchResult(result)
-        if (toolName === 'doTerminate') return ''
-        return result + '\n\n'
-      }
-
-      if (data.includes('思考完成') && data.includes('不需要进一步行动')) return ''
-      if (data.includes('任务结束')) return ''
-
-      if (data.includes('Weather Forecast:')) {
-        const weatherMatch = data.match(/Weather Forecast:([^"]+)/)
-        if (weatherMatch) return formatWeatherResult(weatherMatch[1])
-      }
-
-      if (data.includes('温度') || data.includes('天气') || data.includes('风力')) {
-        const contentMatch = data.match(/"([^"]+)"/)
-        if (contentMatch) return formatWeatherResult(contentMatch[1])
-      }
-
-      if (data.includes('searchWeb') || data.includes('搜索结果') || data.includes('position') || data.includes('title')) {
-        const contentMatch = data.match(/"([^"]*(?:\\.[^"]*)*)"/)
-        if (contentMatch) return formatSearchResult(contentMatch[1])
-      }
-
-      return ''
-    }
-    return data
-  } catch (error) {
-    console.error('处理Manus响应失败:', error)
-    return data
-  }
-}
-
-const formatTime = (timestamp) => {
-  return new Date(timestamp).toLocaleTimeString('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
-
-const scrollToBottom = async () => {
-  await nextTick()
-  if (messagesContainer.value) {
-    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
-  }
-}
-
-const handleFullscreenChange = () => {
-  isFullscreen.value = !!document.fullscreenElement
-}
-
-onMounted(() => {
-  if (!authStore.isAuthenticated) {
-    router.push('/login')
-    return
-  }
-  document.addEventListener('fullscreenchange', handleFullscreenChange)
-  loadManusConversations()
-  messageInput.value?.focus()
+  history.activeConversationId.value = history.createConversationId(assistantHistoryType())
+  await Promise.all([
+    kb.fetchDocuments(),
+    history.fetchConversations(assistantHistoryType(), 20)
+  ])
 })
 
-onUnmounted(() => {
-  stopWaitingTimer()
-  activeStreamController?.abort()
-  activeStreamController = null
-  if (notificationTimer) {
-    clearTimeout(notificationTimer)
-    notificationTimer = null
-  }
-  document.removeEventListener('fullscreenchange', handleFullscreenChange)
+onBeforeUnmount(() => {
+  stopStreaming()
+  if (toastTimer) clearTimeout(toastTimer)
 })
-
-watch(messages, () => {
-  scrollToBottom()
-}, { deep: true })
 </script>
 
 <style scoped>
-.ai-chat-page {
-  position: relative;
-  min-block-size: calc(100dvh - 67px);
-  padding: 16px 24px 20px;
-  background: transparent;
-  color: #1d1d1f;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 悬浮通知胶囊 */
+.ai-chat-page { height: calc(100vh - 67px); display: flex; flex-direction: column; background: #f1f5f9; }
+.ai-studio-shell { flex: 1; min-height: 0; display: flex; }
+.chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #f8fafc; }
+.messages-area { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; }
+.welcome-state { margin: auto; text-align: center; max-width: 560px; color: #334155; }
+.sample-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.sample-chip { padding: 7px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; font-size: 0.8rem; cursor: pointer; }
+.sample-chip:hover { border-color: #2563eb; color: #1d4ed8; }
+.composer-bar { padding: 10px 18px 14px; border-top: 1px solid #e2e8f0; background: #fff; }
+.status-hint { font-size: 0.76rem; color: #2563eb; margin-bottom: 6px; }
+.composer-form { display: flex; gap: 8px; align-items: flex-end; }
+.composer-form textarea { flex: 1; resize: none; border: 1px solid #cbd5e1; border-radius: 12px; padding: 8px 12px; font-size: 0.88rem; }
+.send-btn { height: 40px; padding: 0 18px; border: none; border-radius: 10px; background: #2563eb; color: #fff; font-size: 0.84rem; cursor: pointer; white-space: nowrap; }
+.send-btn.stop { background: #dc2626; }
+.send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .floating-toast {
-  position: fixed;
-  top: 84px;
-  right: 28px;
-  z-index: 2100;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 16px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(22px) saturate(190%);
-  -webkit-backdrop-filter: blur(22px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 12px 30px -8px rgba(15, 23, 42, 0.14);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.floating-toast.toast-success { color: #166534; }
-.floating-toast.toast-danger { color: #b42318; }
-.floating-toast.toast-info { color: #1d4ed8; }
-
-.toast-close-btn {
-  border: none;
-  background: transparent;
-  color: inherit;
-  opacity: 0.6;
-  cursor: pointer;
-  font-size: 1rem;
-  line-height: 1;
-  padding: 0 2px;
-}
-
-.toast-slide-enter-active,
-.toast-slide-leave-active {
-  transition: opacity 0.24s ease, transform 0.24s ease;
-}
-
-.toast-slide-enter-from,
-.toast-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-/* 主液态玻璃双栏壳 */
-.ai-studio-shell {
-  position: relative;
-  isolation: isolate;
-  max-inline-size: min(1760px, calc(100vw - 48px));
-  inline-size: 100%;
-  block-size: calc(100dvh - 103px);
-  min-block-size: 560px;
-  margin-inline: auto;
-  border-radius: 28px;
-  display: flex;
-  overflow: hidden;
-  background: linear-gradient(
-    155deg var(--in-oklab, ),
-    rgba(255, 255, 255, 0.64) 0%,
-    rgba(255, 255, 255, 0.36) 52%,
-    rgba(255, 255, 255, 0.54) 100%
-  );
-  backdrop-filter: blur(36px) saturate(210%);
-  -webkit-backdrop-filter: blur(36px) saturate(210%);
-  border: 1px solid rgba(255, 255, 255, 0.86);
-  box-shadow:
-    0 28px 64px -18px rgba(15, 23, 42, 0.14),
-    0 8px 22px -6px rgba(15, 23, 42, 0.06),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
-    inset 1px 0 1px rgba(255, 255, 255, 0.68),
-    inset 0 -2px 4px rgba(15, 23, 42, 0.04);
-}
-
-.ai-studio-shell::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(90% 38% at 24% 0%, rgba(255, 255, 255, 0.62) 0%, transparent 66%);
-  z-index: 0;
-}
-
-.ai-studio-shell > * {
-  position: relative;
-  z-index: 1;
-}
-
-.ai-studio-shell.fullscreen {
-  position: fixed;
-  inset: 0;
-  max-inline-size: none;
-  block-size: 100dvh;
-  border-radius: 0;
-  z-index: 1200;
-}
-
-/* 左侧毛玻璃侧边栏 */
-.chat-sidebar {
-  width: 312px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  min-block-size: 0;
-  background: rgba(255, 255, 255, 0.32);
-  border-inline-end: 1px solid rgba(255, 255, 255, 0.68);
-  padding: 18px 14px 16px;
-  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), padding 0.28s ease;
-}
-
-.chat-sidebar.collapsed {
-  width: 74px;
-  padding: 18px 10px 16px;
-}
-
-.sidebar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 4px 14px;
-  border-block-end: 1px solid rgba(0, 0, 0, 0.055);
-  margin-block-end: 12px;
-}
-
-.chat-sidebar.collapsed .sidebar-header {
-  justify-content: center;
-  padding-inline: 0;
-}
-
-.sidebar-title-group {
-  min-inline-size: 0;
-}
-
-.sidebar-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: #1d1d1f;
-}
-
-.sidebar-subtitle {
-  display: block;
-  margin-top: 2px;
-  font-size: 0.72rem;
-  color: #86868b;
-}
-
-.apple-icon-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  background: rgba(255, 255, 255, 0.62);
-  color: #515154;
-  font-size: 0.75rem;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
-}
-
-.apple-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.92);
-  color: #1d1d1f;
-}
-
-.apple-icon-btn:active {
-  transform: scale(0.94);
-}
-
-.ai-assistants {
-  flex: 1;
-  min-block-size: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.assistant-card {
-  width: 100%;
-  border: 1px solid transparent;
-  background: transparent;
-  border-radius: 16px;
-  padding: 11px 12px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: start;
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.15s ease;
-}
-
-.chat-sidebar.collapsed .assistant-card {
-  justify-content: center;
-  padding: 10px 0;
-}
-
-.assistant-card:hover {
-  background: rgba(255, 255, 255, 0.56);
-  border-color: rgba(255, 255, 255, 0.78);
-}
-
-.assistant-card.active {
-  background: rgba(255, 255, 255, 0.88);
-  border-color: rgba(255, 255, 255, 0.96);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 8px 20px -8px rgba(15, 23, 42, 0.12),
-    0 2px 5px -2px rgba(15, 23, 42, 0.05);
-}
-
-.assistant-card:active {
-  transform: scale(0.985);
-}
-
-.assistant-icon-badge,
-.topbar-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  font-size: 0.95rem;
-  flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
-}
-
-.accent-general {
-  background: linear-gradient(145deg, rgba(246, 185, 59, 0.24) 0%, rgba(251, 146, 60, 0.16) 100%);
-  color: #b4690e;
-}
-
-.accent-java {
-  background: linear-gradient(145deg, rgba(0, 113, 227, 0.18) 0%, rgba(96, 165, 250, 0.16) 100%);
-  color: #0066cc;
-}
-
-.accent-rag {
-  background: linear-gradient(145deg, rgba(52, 199, 89, 0.2) 0%, rgba(16, 185, 129, 0.14) 100%);
-  color: #15803d;
-}
-
-.assistant-info {
-  flex: 1;
-  min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.assistant-name-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.assistant-name {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #1d1d1f;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.assistant-desc {
-  font-size: 0.74rem;
-  color: #6e6e73;
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.assistant-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: #34c759;
-}
-
-.sidebar-footer {
-  padding-top: 12px;
-  border-block-start: 1px solid rgba(0, 0, 0, 0.05);
-}
-
-.sidebar-history {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-block: 10px 8px;
-  padding-block-start: 10px;
-  border-block-start: 1px solid rgba(0, 0, 0, 0.055);
-  max-block-size: 210px;
-  min-block-size: 0;
-}
-
-.sidebar-history-header {
-  padding-inline: 6px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #86868b;
-}
-
-.sidebar-history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow-y: auto;
-  min-block-size: 0;
-}
-
-.history-item {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 10px;
-  padding: 2px 4px;
-  transition: background 0.16s ease;
-}
-
-.history-item:hover {
-  background: rgba(255, 255, 255, 0.56);
-}
-
-.history-item.active {
-  background: rgba(0, 113, 227, 0.12);
-}
-
-.history-select-btn {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  padding: 5px 6px;
-  font-size: 0.76rem;
-  color: #1d1d1f;
-  cursor: pointer;
-}
-
-.history-title {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.history-delete-btn {
-  border: none;
-  background: transparent;
-  color: #86868b;
-  cursor: pointer;
-  font-size: 0.9rem;
-  line-height: 1;
-  padding: 2px 5px;
-  border-radius: 6px;
-}
-
-.history-delete-btn:hover {
-  color: #b42318;
-  background: rgba(180, 35, 24, 0.08);
-}
-
-.sidebar-status-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 11px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.84);
-  font-size: 0.74rem;
-  color: #6e6e73;
-}
-
-.status-dot-live {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #34c759;
-  flex-shrink: 0;
-}
-
-.status-dot-live.busy {
-  background: #f59e0b;
-  animation: pulse-dot 1.2s ease-in-out infinite;
-}
-
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.85); }
-}
-
-/* 右侧主对话区 */
-.chat-main {
-  flex: 1;
-  min-inline-size: 0;
-  min-block-size: 0;
-  display: flex;
-  flex-direction: column;
-  background: rgba(255, 255, 255, 0.18);
-}
-
-/* 顶部毛玻璃导航条 */
-.chat-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 14px 22px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.36) 100%);
-  backdrop-filter: blur(22px) saturate(185%);
-  -webkit-backdrop-filter: blur(22px) saturate(185%);
-  border-block-end: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  flex-shrink: 0;
-}
-
-.topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-inline-size: 0;
-}
-
-.topbar-meta {
-  min-inline-size: 0;
-}
-
-.topbar-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.topbar-title {
-  margin: 0;
-  font-size: 0.98rem;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: #1d1d1f;
-}
-
-.live-state-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(52, 199, 89, 0.12);
-  color: #15803d;
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-
-.live-state-chip.busy {
-  background: rgba(245, 158, 11, 0.14);
-  color: #b45309;
-}
-
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.topbar-subtitle {
-  margin: 2px 0 0;
-  font-size: 0.76rem;
-  color: #86868b;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.rag-active-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 6px 4px 11px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.76);
-  border: 1px solid rgba(0, 0, 0, 0.07);
-  font-size: 0.76rem;
-  color: #1d1d1f;
-  max-inline-size: 260px;
-}
-
-.rag-pill-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #34c759;
-  flex-shrink: 0;
-}
-
-.rag-pill-dot.global {
-  background: #0071e3;
-}
-
-.rag-pill-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 500;
-}
-
-.rag-pill-reset {
-  border: none;
-  background: rgba(0, 0, 0, 0.06);
-  color: #515154;
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 0.72rem;
-  font-weight: 500;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.rag-pill-reset:hover {
-  background: rgba(0, 0, 0, 0.11);
-  color: #1d1d1f;
-}
-
-/* Apple 三层按钮系统 */
-.apple-pill-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 34px;
-  border-radius: 999px;
-  font-family: inherit;
-  font-size: 0.83rem;
-  letter-spacing: -0.01em;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  transition:
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.16s ease,
-    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.apple-pill-btn:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.apple-pill-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.28);
-}
-
-.apple-pill-btn:disabled {
-  opacity: 0.48;
-  cursor: not-allowed;
-}
-
-.apple-btn-quiet {
-  padding: 0 13px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #515154;
-  font-weight: 500;
-}
-
-.apple-btn-quiet:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.055);
-  color: #1d1d1f;
-}
-
-.apple-btn-secondary {
-  padding: 0 15px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  color: #1d1d1f;
-  font-weight: 500;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 4px 12px -4px rgba(15, 23, 42, 0.08);
-}
-
-.apple-btn-secondary:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.96);
-  border-color: rgba(0, 0, 0, 0.12);
-}
-
-.apple-btn-primary {
-  padding: 0 18px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(180deg, #2d2d30 0%, #1d1d1f 100%);
-  color: #ffffff;
-  font-weight: 600;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 1px 2px rgba(0, 0, 0, 0.14),
-    0 8px 20px -6px rgba(29, 29, 31, 0.42);
-}
-
-.apple-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #3a3a3d 0%, #262629 100%);
-  transform: translateY(-0.5px);
-}
-
-/* 消息区域 */
-.chat-messages {
-  flex: 1;
-  min-block-size: 0;
-  overflow-y: auto;
-  padding: 24px 26px;
-  overscroll-behavior: contain;
-}
-
-.welcome-stage {
-  min-block-size: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.welcome-content {
-  width: 100%;
-  max-inline-size: 560px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-
-.welcome-glass-orb {
-  width: 68px;
-  height: 68px;
-  display: grid;
-  place-items: center;
-  margin-block-end: 18px;
-}
-
-.orb-inner {
-  width: 46px;
-  height: 46px;
-  border-radius: 15px;
-  display: grid;
-  place-items: center;
-  font-size: 1.3rem;
-}
-
-.welcome-heading {
-  margin: 0 0 8px;
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  color: #1d1d1f;
-}
-
-.welcome-desc {
-  margin: 0 0 24px;
-  font-size: 0.9rem;
-  color: #6e6e73;
-  line-height: 1.5;
-}
-
-/* RAG 上传卡片 */
-.rag-stage {
-  width: 100%;
-  margin-block-end: 22px;
-}
-
-.rag-upload-card {
-  width: 100%;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.rag-upload-card.dragging {
-  transform: scale(1.01);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.22);
-}
-
-.rag-upload-inner {
-  padding: 24px 22px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.rag-upload-title {
-  margin: 0;
-  font-size: 0.96rem;
-  font-weight: 600;
-  color: #1d1d1f;
-}
-
-.rag-upload-hint {
-  margin: 0 0 10px;
-  font-size: 0.8rem;
-  color: #6e6e73;
-}
-
-.rag-upload-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.rag-ready-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid rgba(52, 199, 89, 0.28);
-  box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.1);
-}
-
-.rag-ready-banner.global {
-  border-color: rgba(0, 113, 227, 0.24);
-}
-
-.rag-ready-text {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.84rem;
-  color: #1d1d1f;
-  text-align: start;
-}
-
-.rag-ready-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #34c759;
-  flex-shrink: 0;
-}
-
-.rag-ready-banner.global .rag-ready-dot {
-  background: #0071e3;
-}
-
-/* 快捷提问毛玻璃胶囊 */
-.quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.quick-prompt-chip {
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  color: #1d1d1f;
-  font-size: 0.82rem;
-  font-weight: 500;
-  cursor: pointer;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 2px 8px -3px rgba(15, 23, 42, 0.08);
-  transition: background-color 0.18s ease, transform 0.16s ease, box-shadow 0.2s ease;
-}
-
-.quick-prompt-chip:hover {
-  background: rgba(255, 255, 255, 0.95);
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 6px 16px -6px rgba(15, 23, 42, 0.12);
-}
-
-.quick-prompt-chip:active {
-  transform: scale(0.97);
-}
-
-/* 消息流 */
-.message-stream {
-  max-inline-size: 1080px;
-  margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.message-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.message-row.is-user {
-  justify-content: flex-end;
-}
-
-.message-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  font-size: 0.88rem;
-  flex-shrink: 0;
-  margin-top: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 4px 10px -4px rgba(15, 23, 42, 0.12);
-}
-
-.message-column {
-  display: flex;
-  flex-direction: column;
-  max-inline-size: min(76%, 780px);
-  min-inline-size: 0;
-}
-
-.is-user .message-column {
-  align-items: flex-end;
-}
-
-.is-assistant .message-column {
-  align-items: flex-start;
-}
-
-.message-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-block-end: 5px;
-  padding-inline: 4px;
-}
-
-.message-sender {
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: #515154;
-}
-
-.message-time {
-  font-size: 0.71rem;
-  color: #86868b;
-  font-variant-numeric: tabular-nums;
-}
-
-.message-bubble {
-  padding: 12px 16px;
-  font-size: 0.92rem;
-  line-height: 1.65;
-  word-break: break-word;
-}
-
-.bubble-user {
-  background: linear-gradient(155deg, #2d2d30 0%, #1d1d1f 100%);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 20px 20px 6px 20px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 10px 24px -10px rgba(29, 29, 31, 0.45);
-}
-
-.bubble-ai {
-  background: linear-gradient(
-    155deg var(--in-oklab, ),
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(255, 255, 255, 0.68) 100%
-  );
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  color: #1d1d1f;
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  border-radius: 20px 20px 20px 6px;
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
-    0 10px 24px -10px rgba(15, 23, 42, 0.1);
-}
-
-/* Markdown 排版（作用域精准控制，无 !important 污染） */
-.message-markdown :deep(> :first-child) {
-  margin-top: 0;
-}
-
-.message-markdown :deep(> :last-child) {
-  margin-bottom: 0;
-}
-
-.message-markdown :deep(p) {
-  margin: 0.45rem 0;
-  line-height: 1.68;
-}
-
-.message-markdown :deep(h1),
-.message-markdown :deep(h2),
-.message-markdown :deep(h3) {
-  margin: 0.85rem 0 0.4rem;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: 1.35;
-  color: #1d1d1f;
-}
-
-.message-markdown :deep(h1) { font-size: 1.12rem; }
-.message-markdown :deep(h2) { font-size: 1.02rem; }
-.message-markdown :deep(h3) { font-size: 0.94rem; }
-
-.message-markdown :deep(ul),
-.message-markdown :deep(ol) {
-  margin: 0.45rem 0;
-  padding-inline-start: 1.35rem;
-}
-
-.message-markdown :deep(li) {
-  margin: 0.25rem 0;
-  line-height: 1.62;
-}
-
-.message-markdown :deep(a) {
-  color: #0071e3;
-  text-decoration: none;
-}
-
-.message-markdown :deep(a:hover) {
-  text-decoration: underline;
-}
-
-.message-markdown :deep(code) {
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.07);
-  color: #1d1d1f;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.84em;
-}
-
-.bubble-user .message-markdown :deep(code) {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-}
-
-.bubble-user .message-markdown :deep(p),
-.bubble-user .message-markdown :deep(h1),
-.bubble-user .message-markdown :deep(h2),
-.bubble-user .message-markdown :deep(h3) {
-  color: #ffffff;
-}
-
-/* macOS 终端风格代码块 */
-.message-markdown :deep(.mac-window) {
-  margin: 0.75rem 0;
-  border-radius: 14px;
-  overflow: hidden;
-  background: #16181d;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.35);
-}
-
-.message-markdown :deep(.mac-header) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.message-markdown :deep(.mac-dots) {
-  display: flex;
-  gap: 6px;
-}
-
-.message-markdown :deep(.mac-dots .dot) {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-
-.message-markdown :deep(.mac-dots .dot.red) { background: #ff5f56; }
-.message-markdown :deep(.mac-dots .dot.yellow) { background: #ffbd2e; }
-.message-markdown :deep(.mac-dots .dot.green) { background: #27c93f; }
-
-.message-markdown :deep(.mac-title) {
-  font-size: 0.72rem;
-  color: #9ca3af;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-.message-markdown :deep(.mac-body pre) {
-  margin: 0;
-  padding: 12px 14px;
-  overflow-x: auto;
-  background: transparent;
-}
-
-.message-markdown :deep(.mac-body code) {
-  padding: 0;
-  background: transparent;
-  color: #e5e7eb;
-  font-size: 0.84rem;
-  line-height: 1.6;
-}
-
-.message-markdown :deep(table) {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 0.65rem 0;
-  font-size: 0.84rem;
-}
-
-.message-markdown :deep(th),
-.message-markdown :deep(td) {
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  padding: 6px 10px;
-  text-align: left;
-}
-
-.message-markdown :deep(th) {
-  background: rgba(0, 0, 0, 0.035);
-  font-weight: 600;
-}
-
-/* 流式输出打字机光标 */
-.message-markdown.is-streaming::after {
-  content: '';
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  margin-inline-start: 3px;
-  vertical-align: -0.14em;
-  border-radius: 999px;
-  background: #1d1d1f;
-  animation: apple-cursor-blink 0.9s steps(1, end) infinite;
-}
-
-@keyframes apple-cursor-blink {
-  0%, 49% { opacity: 0.9; }
-  50%, 100% { opacity: 0; }
-}
-
-/* 思考状态反馈行 */
-.typing-status-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 2px;
-}
-
-.typing-stage-text {
-  font-size: 0.83rem;
-  color: #6e6e73;
-}
-
-.typing-elapsed {
-  font-size: 0.74rem;
-  color: #86868b;
-  font-variant-numeric: tabular-nums;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.045);
-}
-
-/* 思考三点动画 */
-.typing-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 2px;
-}
-
-.typing-indicator span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #86868b;
-  animation: apple-bounce 1.3s infinite ease-in-out;
-}
-
-.typing-indicator span:nth-child(2) { animation-delay: 0.18s; }
-.typing-indicator span:nth-child(3) { animation-delay: 0.36s; }
-
-@keyframes apple-bounce {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
-  30% { transform: translateY(-5px); opacity: 1; }
-}
-
-/* 底部悬浮液态玻璃输入区 */
-.chat-composer {
-  padding: 12px 22px 16px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.56) 100%);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border-block-start: 1px solid rgba(255, 255, 255, 0.68);
-  flex-shrink: 0;
-}
-
-.composer-shell {
-  max-inline-size: 1080px;
-  margin-inline: auto;
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  padding: 9px 10px 9px 16px;
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(22px) saturate(190%);
-  -webkit-backdrop-filter: blur(22px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.96);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 8px 24px -10px rgba(15, 23, 42, 0.12),
-    0 1px 3px rgba(15, 23, 42, 0.05);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.composer-shell:focus-within {
-  border-color: rgba(0, 113, 227, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 0 0 3px rgba(0, 113, 227, 0.14),
-    0 10px 26px -10px rgba(15, 23, 42, 0.14);
-}
-
-.composer-textarea {
-  flex: 1;
-  border: none;
-  background: transparent;
-  outline: none;
-  resize: none;
-  padding: 6px 0;
-  font-family: inherit;
-  font-size: 0.93rem;
-  line-height: 1.5;
-  color: #1d1d1f;
-  max-block-size: 132px;
-}
-
-.composer-textarea::placeholder {
-  color: #86868b;
-}
-
-.composer-controls {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.composer-send-btn,
-.composer-stop-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: linear-gradient(180deg, #2d2d30 0%, #1d1d1f 100%);
-  color: #ffffff;
-  font-size: 0.88rem;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 6px 16px -6px rgba(29, 29, 31, 0.45);
-  transition: transform 0.15s ease, background-color 0.18s ease, opacity 0.18s ease;
-}
-
-.composer-send-btn:hover:not(:disabled),
-.composer-stop-btn:hover {
-  background: linear-gradient(180deg, #3a3a3d 0%, #262629 100%);
-  transform: translateY(-0.5px);
-}
-
-.composer-send-btn:active:not(:disabled),
-.composer-stop-btn:active {
-  transform: scale(0.94);
-}
-
-.composer-send-btn:disabled {
-  opacity: 0.28;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.stop-square {
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
-  background: #ffffff;
-}
-
-.composer-footer {
-  max-inline-size: 1080px;
-  margin: 8px auto 0;
-  padding-inline: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 0.74rem;
-  color: #86868b;
-}
-
-.composer-hint kbd {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.06);
-  color: #515154;
-  font-size: 0.69rem;
-}
-
-.status-thinking {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #b45309;
-  font-weight: 500;
-}
-
-.spinner-inline {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border: 2px solid rgba(180, 83, 9, 0.22);
-  border-top-color: #b45309;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-.spinner-inline.light {
-  border-color: rgba(255, 255, 255, 0.3);
-  border-top-color: #ffffff;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.custom-scroller {
-  --scrollbar-thumb: rgba(134, 134, 139, 0.38);
-  --scrollbar-track: transparent;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-}
-
-.visually-hidden {
-  position: absolute;
-  clip-path: inset(50%);
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  white-space: nowrap;
-}
-
-/* RAG 模式分段开关 */
-.rag-mode-segment {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(118, 118, 128, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-}
-
-.segment-item {
-  border: none;
-  background: transparent;
-  padding: 5px 11px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #515154;
-  cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.segment-item.active {
-  background: rgba(255, 255, 255, 0.94);
-  color: #1d1d1f;
-  font-weight: 600;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
-}
-
-.community-scope-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.74rem;
-  color: #515154;
-  background: rgba(118, 118, 128, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-}
-
-.community-scope-btn.active {
-  color: #0f5132;
-  background: rgba(52, 199, 89, 0.18);
-  border-color: rgba(52, 199, 89, 0.45);
-  font-weight: 600;
-}
-
-/* RAG 已入库文档列表 */
-.rag-doc-library {
-  margin-block-start: 14px;
-  padding: 12px 14px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  text-align: start;
-}
-
-.rag-doc-library-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-block-end: 10px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #1d1d1f;
-}
-
-.rag-doc-tip {
-  font-weight: 400;
-  font-size: 0.72rem;
-  color: #86868b;
-}
-
-.rag-doc-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.rag-doc-chip {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(0, 0, 0, 0.07);
-  padding: 3px 5px 3px 6px;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.rag-doc-chip.active {
-  border-color: rgba(52, 199, 89, 0.55);
-  box-shadow: 0 0 0 2px rgba(52, 199, 89, 0.16);
-}
-
-.rag-doc-select {
-  border: none;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.76rem;
-  color: #1d1d1f;
-  cursor: pointer;
-  padding: 2px 4px;
-}
-
-.doc-type-tag {
-  font-size: 0.66rem;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(0, 113, 227, 0.12);
-  color: #0066cc;
-  flex-shrink: 0;
-}
-
-.doc-type-tag.article {
-  background: rgba(246, 185, 59, 0.22);
-  color: #9a6b12;
-}
-
-.doc-type-tag.markdown {
-  background: rgba(52, 199, 89, 0.16);
-  color: #15803d;
-}
-
-.doc-type-tag.docx {
-  background: rgba(88, 86, 214, 0.14);
-  color: #4f46e5;
-}
-
-.doc-name {
-  max-inline-size: 170px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 500;
-}
-
-.doc-chunks {
-  font-size: 0.69rem;
-  color: #86868b;
-}
-
-.rag-doc-delete {
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: #86868b;
-  font-size: 0.85rem;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-
-.rag-doc-delete:hover {
-  background: rgba(255, 59, 48, 0.12);
-  color: #d70015;
-}
-
-.agent-trace-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-block-end: 8px;
-}
-
-.agent-trace-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(0, 113, 227, 0.08);
-  color: #0066cc;
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-
-/* 响应式适配 */
-@media (max-width: 960px) {
-  .ai-chat-page {
-    padding: 14px 12px 20px;
-  }
-
-  .ai-studio-shell {
-    flex-direction: column;
-    block-size: calc(100dvh - 100px);
-    min-block-size: 520px;
-    border-radius: 22px;
-  }
-
-  .chat-sidebar,
-  .chat-sidebar.collapsed {
-    width: 100%;
-    padding: 12px 14px;
-    border-inline-end: none;
-    border-block-end: 1px solid rgba(255, 255, 255, 0.68);
-  }
-
-  .sidebar-header,
-  .sidebar-footer {
-    display: none;
-  }
-
-  .ai-assistants {
-    flex-direction: row;
-    overflow-x: auto;
-    gap: 8px;
-  }
-
-  .assistant-card {
-    width: auto;
-    min-inline-size: 170px;
-    padding: 8px 12px;
-    flex-shrink: 0;
-  }
-
-  .assistant-desc {
-    display: none;
-  }
-
-  .message-column {
-    max-inline-size: 88%;
-  }
-
-  .composer-hint {
-    display: none;
-  }
-}
+  position: fixed; top: 76px; right: 20px; z-index: 1200; display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px; border-radius: 10px; background: #0f172a; color: #fff; font-size: 0.82rem;
+}
+.floating-toast.toast-success { background: #15803d; }
+.floating-toast.toast-danger { background: #b91c1c; }
+.toast-close { background: none; border: none; color: #fff; font-size: 1rem; cursor: pointer; }
 </style>

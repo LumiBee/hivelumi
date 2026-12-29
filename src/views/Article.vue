@@ -171,8 +171,8 @@
         </button>
         
         <!-- 收藏 -->
-        <button class="dock-item" @click="toggleFavorite" :class="{ 'active': article?.isFavorited }">
-          <i :class="article?.isFavorited ? 'fas fa-bookmark' : 'far fa-bookmark'"></i>
+        <button class="dock-item" @click="toggleFavorite" :class="{ 'active': article?.favorited ?? article?.isFavorited }">
+          <i :class="(article?.favorited ?? article?.isFavorited) ? 'fas fa-bookmark' : 'far fa-bookmark'"></i>
         </button>
 
         <!-- 评论 (滚动) -->
@@ -496,9 +496,10 @@ const toggleLike = async () => {
 
 const toggleFavorite = () => {
   if (!checkAuth()) return
-  if (article.value.isFavorited) {
-    // Simple unfavorite for demo, ideally show modal
+  const currentlyFavorited = Boolean(article.value?.favorited ?? article.value?.isFavorited)
+  if (currentlyFavorited) {
     favoriteAPI.removeFromAllFolders(article.value.articleId).then(() => {
+      article.value.favorited = false
       article.value.isFavorited = false
       window.$toast?.info('从收藏夹中移除')
     })
@@ -508,6 +509,7 @@ const toggleFavorite = () => {
 }
 
 const handleFavoriteSuccess = () => {
+  article.value.favorited = true
   article.value.isFavorited = true
   showFavoriteModal.value = false
   window.$toast?.success('已保存到收藏夹')
@@ -534,9 +536,28 @@ const toggleFollow = async () => {
   }
 }
 
-const shareArticle = () => {
-  navigator.clipboard.writeText(window.location.href)
-  window.$toast?.success('已复制链接')
+const copyTextSafely = async (text) => {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  document.execCommand('copy')
+  document.body.removeChild(textarea)
+}
+
+const shareArticle = async () => {
+  try {
+    await copyTextSafely(window.location.href)
+    window.$toast?.success('已复制链接')
+  } catch {
+    window.$toast?.error('复制失败，请手动复制地址栏链接')
+  }
 }
 
 const checkAuth = () => {
@@ -752,7 +773,7 @@ const installCopyButtons = () => {
       e.stopPropagation()
       const code = decodeURIComponent(btn.getAttribute('data-clipboard-text'))
       try {
-        await navigator.clipboard.writeText(code)
+        await copyTextSafely(code)
         const icon = btn.querySelector('i')
         icon.className = 'fas fa-check'
         setTimeout(() => {
@@ -776,6 +797,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopCompanion()
   window.removeEventListener('scroll', handleScroll)
+  document.body.style.overflow = ''
 })
 
 watch(() => route.params.slug, (newSlug) => {

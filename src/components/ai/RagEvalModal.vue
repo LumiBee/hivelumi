@@ -1,10 +1,10 @@
 <template>
-  <dialog ref="evalDialogRef" class="rag-eval-dialog" aria-labelledby="rag-eval-title">
+  <dialog ref="evalDialogRef" class="rag-eval-dialog" aria-labelledby="rag-eval-title" @cancel.prevent="close">
     <div class="eval-dialog-head">
       <div>
         <h2 id="rag-eval-title" class="eval-dialog-title">RAG 检索与声明级忠实度评测</h2>
         <p class="eval-dialog-sub">
-          基于内置 44 条基准题（含物联网协议与嵌入式边缘计算专题、多跳推理与对抗陷阱），异步对比检索策略的 Hit@1/5、MRR、NDCG@5 与声明级忠实度
+          基于内置 64 条基准题（含物联网协议与嵌入式边缘计算专题、多跳证据组与对抗陷阱），异步对比 6 种策略的 Hit@1/5、All-Hop Recall@5、MRR、NDCG@5 与 ALCE 引用指标
         </p>
       </div>
       <button type="button" class="apple-pill-btn apple-btn-quiet" @click="close">关闭</button>
@@ -55,11 +55,13 @@
             <th scope="col">策略</th>
             <th scope="col">Hit@1</th>
             <th scope="col">Hit@5</th>
+            <th scope="col">All-Hop</th>
             <th scope="col">MRR@5</th>
             <th scope="col">NDCG@5</th>
+            <th scope="col">FRR</th>
             <th scope="col">库外拒答</th>
             <th scope="col">平均耗时</th>
-            <th v-if="evalReport.includeGenerationEval" scope="col">声明忠实度</th>
+            <th v-if="evalReport.includeGenerationEval" scope="col">声明忠实度 / Cit-F1</th>
           </tr>
         </thead>
         <tbody>
@@ -67,13 +69,15 @@
             <th scope="row">{{ modeKey }}</th>
             <td>{{ formatPercent(evalReport.results[modeKey]?.hitRateAt1) }}</td>
             <td>{{ formatPercent(evalReport.results[modeKey]?.hitRateAt5) }}</td>
+            <td>{{ formatPercent(evalReport.results[modeKey]?.allHopRecallAt5) }}</td>
             <td>{{ Number(evalReport.results[modeKey]?.mrrAt5 ?? 0).toFixed(4) }}</td>
             <td>{{ Number(evalReport.results[modeKey]?.ndcgAt5 ?? 0).toFixed(4) }}</td>
+            <td>{{ formatPercent(evalReport.results[modeKey]?.falseRefusalRate) }}</td>
             <td>{{ formatPercent(evalReport.results[modeKey]?.outOfDomainRejectionRate) }}</td>
             <td>{{ evalReport.results[modeKey]?.avgLatencyMs }} ms</td>
             <td v-if="evalReport.includeGenerationEval">
               {{ formatPercent(evalReport.results[modeKey]?.generationMetrics?.avgClaimFaithfulness) }}
-              ({{ evalReport.results[modeKey]?.generationMetrics?.avgFaithfulness?.toFixed(1) ?? '-' }}/5)
+              / {{ formatPercent(evalReport.results[modeKey]?.generationMetrics?.avgCitationF1) }}
             </td>
           </tr>
         </tbody>

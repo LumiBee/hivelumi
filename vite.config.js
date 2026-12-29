@@ -57,11 +57,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 3000,
-      open: true, // 自动打开浏览器
-      // 处理SPA路由，所有未匹配的路由都返回index.html
-      fs: {
-        allow: ['..']
-      },
+      open: true,
       proxy: {
         // API接口代理 - 包括静态资源
         '/api': {
@@ -95,11 +91,10 @@ export default defineConfig(({ mode }) => {
       port: 4173,
       open: true,
       proxy: {
-        // Preview模式也使用代理，避免CORS问题
         '/api': {
-          target: mode === 'development' ? 'http://localhost:8090' : 'https://api.hivelumi.com',
+          target: backendUrl,
           changeOrigin: true,
-          secure: mode !== 'development',
+          secure: isHttps,
         }
       }
     },

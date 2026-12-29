@@ -220,19 +220,21 @@ export const aiAPI = {
   },
 
   // 获取指定 RAG 会话的消息记录
-  getRagConversationMessages: async (conversationId) => {
+  getRagConversationMessages: async (conversationId, assistantType) => {
     const response = await request({
       url: `/ai/rag/conversations/${encodeURIComponent(conversationId)}/messages`,
-      method: 'get'
+      method: 'get',
+      params: assistantType ? { assistantType } : undefined
     })
     return Array.isArray(response) ? response : (response?.data || [])
   },
 
   // 删除指定 RAG 会话
-  deleteRagConversation: async (conversationId) => {
+  deleteRagConversation: async (conversationId, assistantType) => {
     return request({
       url: `/ai/rag/conversations/${encodeURIComponent(conversationId)}`,
-      method: 'delete'
+      method: 'delete',
+      params: assistantType ? { assistantType } : undefined
     })
   },
 
@@ -272,6 +274,24 @@ export const aiAPI = {
     })
   },
 
+  // 重建当前用户的轻量知识图谱
+  rebuildRagGraph: async () => {
+    return request({
+      url: '/ai/rag/graph/rebuild',
+      method: 'post'
+    })
+  },
+
+  // 查询当前用户的近期点踩 Bad Case 列表
+  getRagBadCases: async (limit = 20) => {
+    const response = await request({
+      url: '/ai/rag/feedback/bad-cases',
+      method: 'get',
+      params: { limit }
+    })
+    return Array.isArray(response) ? response : (response?.data || [])
+  },
+
   // 查询 RAG 运行时 LLMOps 观测摘要
   getRagMetrics: async () => {
     return request({
@@ -281,11 +301,11 @@ export const aiAPI = {
   },
 
   // 提交 RAG 回答满意度反馈
-  submitRagFeedback: async ({ conversationId, messageIndex, rating, comment = '' }) => {
+  submitRagFeedback: async ({ conversationId, messageIndex, rating, comment = '', query = '', answer = '', citations = null }) => {
     return request({
       url: '/ai/rag/feedback',
       method: 'post',
-      data: { conversationId, messageIndex, rating, comment }
+      data: { conversationId, messageIndex, rating, comment, query, answer, citations }
     })
   }
 }

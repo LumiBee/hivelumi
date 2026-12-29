@@ -71,9 +71,6 @@
                   </teleport>
                 </div>
 
-                <button class="tool-btn" title="Add Image (Coming Soon)">
-                  <i class="far fa-image"></i>
-                </button>
                 <span class="tool-divider"></span>
                 <span class="markdown-hint">
                   <i class="fab fa-markdown"></i> 支持 Markdown
