@@ -65,16 +65,19 @@
           </button>
         </nav>
 
-        <div v-if="!sidebarCollapsed && getCurrentAssistant().type === 'rag' && ragConversations.length > 0" class="sidebar-history">
+        <div
+          v-if="!sidebarCollapsed && (getCurrentAssistant().type === 'rag' || getCurrentAssistant().type === 'general') && historyConversations.length > 0"
+          class="sidebar-history"
+        >
           <div class="sidebar-history-header">
             <span>历史会话</span>
           </div>
           <div class="sidebar-history-list custom-scroller">
             <div
-              v-for="conv in ragConversations"
+              v-for="conv in historyConversations"
               :key="conv.conversationId"
               class="history-item"
-              :class="{ active: conv.conversationId === ragConversationId }"
+              :class="{ active: conv.conversationId === activeHistoryConversationId }"
             >
               <button
                 type="button"
@@ -89,7 +92,7 @@
                 class="history-delete-btn"
                 title="删除会话"
                 aria-label="删除会话"
-                @click.stop="removeRagConversation(conv.conversationId)"
+                @click.stop="removeHistoryConversation(conv.conversationId)"
               >
                 ×
               </button>
@@ -179,6 +182,20 @@
                 BM25
               </button>
             </div>
+
+            <!-- RAG 双域社区联合检索开关 -->
+            <button
+              v-if="getCurrentAssistant().type === 'rag'"
+              type="button"
+              class="apple-pill-btn community-scope-btn"
+              :class="{ active: includeCommunityKb }"
+              :aria-pressed="includeCommunityKb"
+              title="开启后同时检索个人私有文档与社区公开发布的技术文章"
+              @click="includeCommunityKb = !includeCommunityKb"
+            >
+              <i class="fas fa-globe" aria-hidden="true"></i>
+              <span>含社区公开库</span>
+            </button>
 
             <!-- RAG 当前检索范围胶囊 -->
             <div
@@ -548,6 +565,7 @@ import {
   formatSearchResult,
   formatWeatherResult
 } from '@/utils/ai-message-format'
+import { streamSse } from '@/utils/sse-client'
 
 const getApiBaseUrl = () => {
   let envApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL
@@ -617,6 +635,7 @@ const aiAssistants = ref([
 
 const RAG_CONV_STORAGE_KEY = 'hive_rag_conversation_id'
 const JAVA_CONV_STORAGE_KEY = 'hive_java_conversation_id'
+const MANUS_CONV_STORAGE_KEY = 'hive_manus_conversation_id'
 
 const getOrInitConversationId = (storageKey, prefix) => {
   try {
@@ -644,14 +663,25 @@ const isDraggingRag = ref(false)
 const uploadedFileName = ref(null)
 const useGlobalKnowledgeBase = ref(false)
 const ragMode = ref('advanced')
+const includeCommunityKb = ref(true)
 const ragConversationId = ref(getOrInitConversationId(RAG_CONV_STORAGE_KEY, 'rag'))
 const javaConversationId = ref(getOrInitConversationId(JAVA_CONV_STORAGE_KEY, 'java'))
+const manusConversationId = ref(getOrInitConversationId(MANUS_CONV_STORAGE_KEY, 'manus'))
 const ragConversations = ref([])
+const manusConversations = ref([])
 const serverWaitingStage = ref('')
 const ragDocuments = ref([])
 const ragFileInput = ref(null)
 const evalModalRef = ref(null)
 const graphModalRef = ref(null)
+
+const historyConversations = computed(() => {
+  return getCurrentAssistant().type === 'general' ? manusConversations.value : ragConversations.value
+})
+
+const activeHistoryConversationId = computed(() => {
+  return getCurrentAssistant().type === 'general' ? manusConversationId.value : ragConversationId.value
+})
 
 const openEvalDialog = () => {
   evalModalRef.value?.open()
@@ -707,11 +737,25 @@ const loadRagConversations = async () => {
   }
 }
 
+const loadManusConversations = async () => {
+  try {
+    manusConversations.value = await aiAPI.getRagConversations('manus', 20)
+  } catch (error) {
+    console.debug('加载智能体历史会话失败:', error)
+  }
+}
+
 const loadConversationMessages = async (convId) => {
   if (!convId) return
   stopGeneration()
-  ragConversationId.value = convId
-  persistConversationId(RAG_CONV_STORAGE_KEY, convId)
+  const isGeneral = getCurrentAssistant().type === 'general'
+  if (isGeneral) {
+    manusConversationId.value = convId
+    persistConversationId(MANUS_CONV_STORAGE_KEY, convId)
+  } else {
+    ragConversationId.value = convId
+    persistConversationId(RAG_CONV_STORAGE_KEY, convId)
+  }
   try {
     const rows = await aiAPI.getRagConversationMessages(convId)
     messages.value = (rows || []).map((row) => ({
@@ -728,15 +772,26 @@ const loadConversationMessages = async (convId) => {
   }
 }
 
-const removeRagConversation = async (convId) => {
+const removeHistoryConversation = async (convId) => {
+  const isGeneral = getCurrentAssistant().type === 'general'
   try {
     await aiAPI.deleteRagConversation(convId)
-    ragConversations.value = ragConversations.value.filter((c) => c.conversationId !== convId)
-    if (ragConversationId.value === convId) {
-      messages.value = []
-      const nextId = `rag_${Date.now()}`
-      ragConversationId.value = nextId
-      persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
+    if (isGeneral) {
+      manusConversations.value = manusConversations.value.filter((c) => c.conversationId !== convId)
+      if (manusConversationId.value === convId) {
+        messages.value = []
+        const nextId = `manus_${Date.now()}`
+        manusConversationId.value = nextId
+        persistConversationId(MANUS_CONV_STORAGE_KEY, nextId)
+      }
+    } else {
+      ragConversations.value = ragConversations.value.filter((c) => c.conversationId !== convId)
+      if (ragConversationId.value === convId) {
+        messages.value = []
+        const nextId = `rag_${Date.now()}`
+        ragConversationId.value = nextId
+        persistConversationId(RAG_CONV_STORAGE_KEY, nextId)
+      }
     }
     showNotification('已删除历史会话', 'success')
   } catch (error) {
@@ -822,11 +877,11 @@ const quickActions = computed(() => {
     ]
   }
   return [
-    { text: '你好，请介绍一下你能做什么' },
-    { text: '帮我构思一篇技术博客大纲' },
-    { text: '解释一下什么是 RAG 架构' },
+    { text: '校验 Modbus-RTU 报文 01 03 00 00 00 02 C4 0B' },
+    { text: '帮我诊断 MQTT 主题 iot/+/sensor/# 与 cleanSession 重连配置' },
+    { text: '解释一下什么是 RAG 混合检索与重排架构' },
+    { text: '帮我构思一篇物联网网关研发技术博客大纲' },
     { text: '帮我润色一段技术文档' },
-    { text: '总结这段内容的核心要点' },
     { text: '做一次代码结构审查' }
   ]
 })
@@ -844,6 +899,9 @@ const selectAssistant = (assistantId) => {
     loadRagDocuments()
     loadRagConversations()
     loadConversationMessages(ragConversationId.value)
+  } else if (assistantId === 'ai-assistant') {
+    loadManusConversations()
+    loadConversationMessages(manusConversationId.value)
   }
 }
 
@@ -858,6 +916,10 @@ const clearConversation = () => {
     const nextId = `java_${Date.now()}`
     javaConversationId.value = nextId
     persistConversationId(JAVA_CONV_STORAGE_KEY, nextId)
+  } else {
+    const nextId = `manus_${Date.now()}`
+    manusConversationId.value = nextId
+    persistConversationId(MANUS_CONV_STORAGE_KEY, nextId)
   }
 }
 
@@ -1067,7 +1129,7 @@ const callAiAPI = async (assistant, message) => {
 const callRagAPI = async (message) => {
   const myEpoch = ++streamEpoch
   try {
-    let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}&mode=${encodeURIComponent(ragMode.value)}&conversationId=${encodeURIComponent(ragConversationId.value)}`
+    let url = `${getApiBaseUrl()}/ai/rag/chat/stream?question=${encodeURIComponent(message)}&mode=${encodeURIComponent(ragMode.value)}&conversationId=${encodeURIComponent(ragConversationId.value)}&includeCommunity=${includeCommunityKb.value}`
     if (uploadedFileName.value && !useGlobalKnowledgeBase.value) {
       url += `&fileName=${encodeURIComponent(uploadedFileName.value)}`
     }
@@ -1083,18 +1145,6 @@ const callRagAPI = async (message) => {
 
     activeStreamController?.abort()
     activeStreamController = new AbortController()
-    const response = await fetch(url, {
-      method: 'GET',
-      headers,
-      credentials: 'include',
-      signal: activeStreamController.signal
-    })
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-    if (myEpoch !== streamEpoch) return
-
     messages.value.pop()
     const msgIdx = messages.value.push({
       role: 'assistant',
@@ -1109,98 +1159,58 @@ const callRagAPI = async (message) => {
       citationsOpen: false
     }) - 1
 
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let accumulatedData = ''
-    let currentEvent = 'message'
-    let eventDataLines = []
-
-    const flushEvent = async () => {
-      if (eventDataLines.length === 0 || myEpoch !== streamEpoch || !messages.value[msgIdx]) {
-        eventDataLines = []
-        currentEvent = 'message'
-        return
-      }
-      const payload = eventDataLines.join('\n')
-      const eventName = currentEvent
-      eventDataLines = []
-      currentEvent = 'message'
-
-      if (payload === '[DONE]') return
-      if (eventName === 'status') {
-        try {
-          const status = JSON.parse(payload)
-          if (status?.message) {
-            serverWaitingStage.value = status.message
+    await streamSse({
+      url,
+      headers,
+      signal: activeStreamController.signal,
+      onEvent: async (eventName, payload) => {
+        if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
+        if (eventName === 'status') {
+          try {
+            const status = JSON.parse(payload)
+            if (status?.message) {
+              serverWaitingStage.value = status.message
+            }
+          } catch {
+            // ignore malformed status event
           }
-        } catch {
-          // ignore malformed status event
-        }
-      } else if (eventName === 'meta') {
-        try {
-          const meta = JSON.parse(payload)
-          messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
-          messages.value[msgIdx].ragMode = meta.mode || ragMode.value
-          messages.value[msgIdx].rerankApplied = Boolean(meta.rerankApplied)
-          const parts = []
-          if (meta.routeType === 'GLOBAL_SUMMARY') parts.push('路由：全局综述')
-          else if (meta.routeType === 'EXACT_TERM') parts.push('路由：精确直通')
-          if (meta.cacheHit) parts.push('检索缓存命中')
-          if (meta.rewrittenQuery) parts.push(`改写：${meta.rewrittenQuery}`)
-          if (meta.vectorCandidates != null || meta.bm25Candidates != null) {
-            parts.push(`向量候选 ${meta.vectorCandidates ?? 0} / BM25 候选 ${meta.bm25Candidates ?? 0}`)
+        } else if (eventName === 'meta') {
+          try {
+            const meta = JSON.parse(payload)
+            messages.value[msgIdx].rewrittenQuery = meta.rewrittenQuery || ''
+            messages.value[msgIdx].ragMode = meta.mode || ragMode.value
+            messages.value[msgIdx].rerankApplied = Boolean(meta.rerankApplied)
+            const parts = []
+            if (meta.routeType === 'GLOBAL_SUMMARY') parts.push('路由：全局综述')
+            else if (meta.routeType === 'EXACT_TERM') parts.push('路由：精确直通')
+            else if (meta.routeType === 'MULTI_HOP') parts.push('路由：多跳并行')
+            if (meta.cacheHit) parts.push('检索缓存命中')
+            if (meta.rewrittenQuery) parts.push(`改写：${meta.rewrittenQuery}`)
+            if (meta.vectorCandidates != null || meta.bm25Candidates != null) {
+              parts.push(`向量候选 ${meta.vectorCandidates ?? 0} / BM25 候选 ${meta.bm25Candidates ?? 0}`)
+            }
+            if (meta.parentExpandedCount > 0) parts.push(`父块上下文扩展 ${meta.parentExpandedCount} 条`)
+            if (meta.rerankApplied) parts.push('Rerank 精排')
+            if (meta.latencyMs != null) parts.push(`耗时 ${meta.latencyMs}ms`)
+            messages.value[msgIdx].retrievalSummary = parts.join(' | ')
+          } catch {
+            // ignore malformed meta event
           }
-          if (meta.parentExpandedCount > 0) parts.push(`父块上下文扩展 ${meta.parentExpandedCount} 条`)
-          if (meta.rerankApplied) parts.push('Rerank 精排')
-          if (meta.latencyMs != null) parts.push(`耗时 ${meta.latencyMs}ms`)
-          messages.value[msgIdx].retrievalSummary = parts.join(' | ')
-        } catch {
-          // ignore malformed meta event
-        }
-      } else if (eventName === 'citations') {
-        try {
-          const parsedCitations = JSON.parse(payload)
-          if (Array.isArray(parsedCitations)) {
-            messages.value[msgIdx].citations = parsedCitations
+        } else if (eventName === 'citations') {
+          try {
+            const parsedCitations = JSON.parse(payload)
+            if (Array.isArray(parsedCitations)) {
+              messages.value[msgIdx].citations = parsedCitations
+            }
+          } catch {
+            // ignore malformed citations event
           }
-        } catch {
-          // ignore malformed citations event
-        }
-      } else {
-        messages.value[msgIdx].content += payload
-        await scrollToBottom()
-      }
-    }
-
-    let streamDone = false
-    while (!streamDone && myEpoch === streamEpoch) {
-      const { done, value } = await reader.read()
-      if (done) {
-        streamDone = true
-        break
-      }
-
-      accumulatedData += decoder.decode(value, { stream: true })
-      const lines = accumulatedData.split('\n')
-      accumulatedData = lines.pop() || ''
-
-      for (const rawLine of lines) {
-        if (myEpoch !== streamEpoch) break
-        const line = rawLine.replace(/\r$/, '')
-        if (line === '') {
-          await flushEvent()
-          continue
-        }
-        if (line.startsWith('event:')) {
-          currentEvent = line.slice(6).trim()
-          continue
-        }
-        if (line.startsWith('data:')) {
-          eventDataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5))
+        } else {
+          messages.value[msgIdx].content += payload
+          await scrollToBottom()
         }
       }
-    }
-    await flushEvent()
+    })
 
     if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
@@ -1234,18 +1244,6 @@ const callJavaGuiderAPI = async (message, conversationId) => {
 
     activeStreamController?.abort()
     activeStreamController = new AbortController()
-    const response = await fetch(url, {
-      method: 'GET',
-      headers,
-      credentials: 'include',
-      signal: activeStreamController.signal
-    })
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-    if (myEpoch !== streamEpoch) return
-
     messages.value.pop()
     const msgIdx = messages.value.push({
       role: 'assistant',
@@ -1254,48 +1252,16 @@ const callJavaGuiderAPI = async (message, conversationId) => {
       isTyping: true
     }) - 1
 
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let accumulatedData = ''
-    let eventDataLines = []
-
-    const flushEvent = async () => {
-      if (eventDataLines.length === 0 || myEpoch !== streamEpoch || !messages.value[msgIdx]) {
-        eventDataLines = []
-        return
+    await streamSse({
+      url,
+      headers,
+      signal: activeStreamController.signal,
+      onEvent: async (_eventName, payload) => {
+        if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
+        messages.value[msgIdx].content += payload
+        await scrollToBottom()
       }
-      const payload = eventDataLines.join('\n')
-      eventDataLines = []
-      if (payload === '[DONE]') return
-      messages.value[msgIdx].content += payload
-      await scrollToBottom()
-    }
-
-    let streamDone = false
-    while (!streamDone && myEpoch === streamEpoch) {
-      const { done, value } = await reader.read()
-      if (done) {
-        streamDone = true
-        break
-      }
-
-      accumulatedData += decoder.decode(value, { stream: true })
-      const lines = accumulatedData.split('\n')
-      accumulatedData = lines.pop() || ''
-
-      for (const rawLine of lines) {
-        if (myEpoch !== streamEpoch) break
-        const line = rawLine.replace(/\r$/, '')
-        if (line === '') {
-          await flushEvent()
-          continue
-        }
-        if (line.startsWith('data:')) {
-          eventDataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5))
-        }
-      }
-    }
-    await flushEvent()
+    })
 
     if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
@@ -1317,23 +1283,16 @@ const callManusAPI = async (message) => {
   activeStreamController?.abort()
   activeStreamController = new AbortController()
 
-  let response
-  try {
-    response = await aiAPI.manusChat(message, activeStreamController.signal)
-  } catch (error) {
-    if (error?.name === 'AbortError' || myEpoch !== streamEpoch) return
-    throw error
+  let url = `${getApiBaseUrl()}/ai/manus/chat?message=${encodeURIComponent(message)}`
+  if (manusConversationId.value) {
+    url += `&conversationId=${encodeURIComponent(manusConversationId.value)}`
   }
-  if (!response.ok) {
-    throw new Error('API调用失败')
+  const token = tokenManager.getToken()
+  const headers = {
+    Accept: 'text/event-stream',
+    'Cache-Control': 'no-cache'
   }
-  if (myEpoch !== streamEpoch) return
-
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let accumulatedData = ''
-  let currentEvent = 'message'
-  let eventDataLines = []
+  if (token) headers.Authorization = `Bearer ${token}`
 
   messages.value.pop()
   const msgIdx = messages.value.push({
@@ -1344,115 +1303,72 @@ const callManusAPI = async (message) => {
     timestamp: new Date()
   }) - 1
 
-  const flushEvent = async () => {
-    if (eventDataLines.length === 0 || myEpoch !== streamEpoch || !messages.value[msgIdx]) {
-      eventDataLines = []
-      currentEvent = 'message'
-      return
-    }
-    const payload = eventDataLines.join('\n')
-    const eventName = currentEvent
-    eventDataLines = []
-    currentEvent = 'message'
-
-    if (payload === '[DONE]') return
-
-    if (eventName === 'status') {
-      try {
-        const status = JSON.parse(payload)
-        if (status?.message) serverWaitingStage.value = status.message
-      } catch {
-        // ignore malformed status
-      }
-      return
-    }
-
-    if (eventName === 'tool_call') {
-      try {
-        const info = JSON.parse(payload)
-        const tools = Array.isArray(info?.tools) ? info.tools.join(', ') : 'tool'
-        serverWaitingStage.value = `正在调用工具：${tools}...`
-        messages.value[msgIdx].agentSteps.push({ label: `调用 ${tools}`, preview: '' })
-      } catch {
-        // ignore
-      }
-      return
-    }
-
-    if (eventName === 'tool_result') {
-      try {
-        const info = JSON.parse(payload)
-        const steps = messages.value[msgIdx].agentSteps
-        if (steps.length > 0 && info?.preview) {
-          steps[steps.length - 1].preview = info.preview
-        }
-      } catch {
-        // ignore
-      }
-      return
-    }
-
-    if (eventName === 'delta') {
-      try {
-        const parsed = JSON.parse(payload)
-        if (typeof parsed?.text === 'string') {
-          messages.value[msgIdx].content += parsed.text
-          await scrollToBottom()
+  try {
+    await streamSse({
+      url,
+      headers,
+      signal: activeStreamController.signal,
+      onEvent: async (eventName, payload) => {
+        if (myEpoch !== streamEpoch || !messages.value[msgIdx]) return
+        if (eventName === 'status') {
+          try {
+            const status = JSON.parse(payload)
+            if (status?.message) serverWaitingStage.value = status.message
+          } catch {
+            // ignore malformed status
+          }
           return
         }
-      } catch {
-        // fallback to plain text below
-      }
-    }
-
-    const processed = processManusResponse(payload)
-    if (processed) {
-      messages.value[msgIdx].content += processed
-      await scrollToBottom()
-    }
-  }
-
-  try {
-    let streamDone = false
-    while (!streamDone && myEpoch === streamEpoch) {
-      const { done, value } = await reader.read()
-      if (done) {
-        streamDone = true
-        break
-      }
-      if (myEpoch !== streamEpoch) break
-
-      accumulatedData += decoder.decode(value, { stream: true })
-      const lines = accumulatedData.split('\n')
-      accumulatedData = lines.pop() || ''
-
-      for (const rawLine of lines) {
-        if (myEpoch !== streamEpoch) break
-        const line = rawLine.replace(/\r$/, '')
-        if (line === '') {
-          await flushEvent()
-          continue
+        if (eventName === 'tool_call') {
+          try {
+            const info = JSON.parse(payload)
+            const tools = Array.isArray(info?.tools) ? info.tools.join(', ') : 'tool'
+            serverWaitingStage.value = `正在调用工具：${tools}...`
+            messages.value[msgIdx].agentSteps.push({ label: `调用 ${tools}`, preview: '' })
+          } catch {
+            // ignore
+          }
+          return
         }
-        if (line.startsWith('event:')) {
-          currentEvent = line.slice(6).trim()
-          continue
+        if (eventName === 'tool_result') {
+          try {
+            const info = JSON.parse(payload)
+            const steps = messages.value[msgIdx].agentSteps
+            if (steps.length > 0 && info?.preview) {
+              steps[steps.length - 1].preview = info.preview
+            }
+          } catch {
+            // ignore
+          }
+          return
         }
-        if (line.startsWith('data:')) {
-          eventDataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5))
+        if (eventName === 'delta') {
+          try {
+            const parsed = JSON.parse(payload)
+            if (typeof parsed?.text === 'string') {
+              messages.value[msgIdx].content += parsed.text
+              await scrollToBottom()
+              return
+            }
+          } catch {
+            // fallback to plain text below
+          }
+        }
+        const processed = processManusResponse(payload)
+        if (processed) {
+          messages.value[msgIdx].content += processed
+          await scrollToBottom()
         }
       }
+    })
+    if (myEpoch === streamEpoch && messages.value[msgIdx]) {
+      loadManusConversations()
     }
-    await flushEvent()
   } catch (error) {
     if (error?.name !== 'AbortError' && myEpoch === streamEpoch) {
       throw error
     }
   } finally {
-    try {
-      reader.releaseLock()
-    } catch {
-      // ignore lock release error after abort
-    }
     if (myEpoch === streamEpoch && messages.value[msgIdx]) {
       messages.value[msgIdx].isTyping = false
     }
@@ -1523,6 +1439,7 @@ onMounted(() => {
     return
   }
   document.addEventListener('fullscreenchange', handleFullscreenChange)
+  loadManusConversations()
   messageInput.value?.focus()
 })
 
@@ -2870,6 +2787,23 @@ watch(messages, () => {
   color: #1d1d1f;
   font-weight: 600;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+
+.community-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  color: #515154;
+  background: rgba(118, 118, 128, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.community-scope-btn.active {
+  color: #0f5132;
+  background: rgba(52, 199, 89, 0.18);
+  border-color: rgba(52, 199, 89, 0.45);
+  font-weight: 600;
 }
 
 /* RAG 已入库文档列表 */

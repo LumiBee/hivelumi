@@ -101,11 +101,14 @@ export const aiAPI = {
     }
   },
 
-  // Manus对话（支持 AbortSignal 防止切换助手时流式串台）
-  manusChat: async (message, signal) => {
+  // Manus对话（支持会话 ID 与 AbortSignal 防止切换助手时流式串台）
+  manusChat: async (message, conversationId, signal) => {
     try {
       const baseURL = request.defaults.baseURL
-      const url = `${baseURL}/ai/manus/chat?message=${encodeURIComponent(message)}`
+      let url = `${baseURL}/ai/manus/chat?message=${encodeURIComponent(message)}`
+      if (conversationId) {
+        url += `&conversationId=${encodeURIComponent(conversationId)}`
+      }
 
       const token = tokenManager.getToken()
       const headers = {

@@ -18,21 +18,7 @@ const renderer = new marked.Renderer()
 renderer.code = (code, language) => {
   const validLang = escapeHtml(language || 'plaintext')
   const safeCode = escapeHtml(code || '')
-  return `
-    <div class="mac-window">
-      <div class="mac-header">
-        <div class="mac-dots">
-          <span class="dot red"></span>
-          <span class="dot yellow"></span>
-          <span class="dot green"></span>
-        </div>
-        <span class="mac-title">${validLang}</span>
-      </div>
-      <div class="mac-body">
-        <pre><code class="hljs language-${validLang}">${safeCode}</code></pre>
-      </div>
-    </div>
-  `
+  return `<div class="mac-window"><div class="mac-header"><div class="mac-dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div><span class="mac-title">${validLang}</span></div><div class="mac-body"><pre><code class="hljs language-${validLang}">${safeCode}</code></pre></div></div>`
 }
 
 export const formatDocTypeShort = (docType) => {
@@ -186,12 +172,23 @@ export const formatSearchResult = (searchData) => {
   }
 }
 
+const sanitizeHtml = (html) => {
+  if (typeof DOMPurify?.sanitize === 'function') {
+    return DOMPurify.sanitize(html)
+  }
+  return String(html || '')
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<\/?(?:iframe|object|embed)[^>]*>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2')
+}
+
 export const formatMessage = (content) => {
   if (!content) return ''
   try {
     const processedContent = content
-      .replace(/(#{1,6})([^#\s\n])/g, '$1 $2')
-      .replace(/([^\n])(#{1,6}\s)/g, '$1\n\n$2')
+      .replace(/^(#{1,6})([^#\s\n])/gm, '$1 $2')
+      .replace(/([^\n#])(#{1,6}\s)/g, '$1\n\n$2')
       .replace(/## 学习目标通过/g, '## 学习目标\n\n通过')
       .replace(/## 分阶段路径###/g, '## 分阶段路径\n\n###')
       .replace(/### 第一阶段:/g, '### 第一阶段:\n\n')
@@ -209,9 +206,9 @@ export const formatMessage = (content) => {
       .replace(/\n{3,}/g, '\n\n')
 
     const result = marked(processedContent, { renderer })
-    return DOMPurify.sanitize(result)
+    return sanitizeHtml(result)
   } catch (error) {
     console.error('Markdown解析失败:', error)
-    return DOMPurify.sanitize(escapeHtml(content).replace(/\n/g, '<br>'))
+    return sanitizeHtml(escapeHtml(content).replace(/\n/g, '<br>'))
   }
 }
