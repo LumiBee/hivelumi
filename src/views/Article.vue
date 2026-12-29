@@ -336,7 +336,7 @@ import CommentSection from '@/components/CommentSection.vue'
 import LiquidGlass from '@/components/LiquidGlass.vue'
 import { DEFAULT_BACKGROUND, getAuthorAvatarUrl, getBackgroundUrl, handleAvatarError } from '@/utils/avatar-helper'
 import { ensureBigIntAsString } from '@/utils/bigint-helper'
-import hljs from 'highlight.js'
+import hljs from '@/utils/highlight'
 import 'highlight.js/styles/atom-one-dark.css'
 
 // === State ===
