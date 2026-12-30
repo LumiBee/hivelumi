@@ -46,7 +46,7 @@
               @click="showSearchResults = false"
             >
               <div class="search-result-avatar">
-                                    <img v-if="article.avatarUrl" :src="getAuthorAvatarUrl(article.avatarUrl)" alt="作者头像" />
+                                    <img v-if="article.avatarUrl" :src="getAuthorAvatarUrl(article.avatarUrl)" alt="作者头像" @error="handleAvatarError" />
                 <span v-else>{{ (article.userName || '匿名').charAt(0).toUpperCase() }}</span>
               </div>
               <div class="search-result-content">
@@ -211,7 +211,7 @@
               @click="closeSearchModal"
             >
               <div class="search-modal-result-avatar">
-                <img v-if="article.avatarUrl" :src="getAuthorAvatarUrl(article.avatarUrl)" alt="作者头像" />
+                <img v-if="article.avatarUrl" :src="getAuthorAvatarUrl(article.avatarUrl)" alt="作者头像" @error="handleAvatarError" />
                 <span v-else>{{ (article.userName || '匿名').charAt(0).toUpperCase() }}</span>
               </div>
               <div class="search-modal-result-content">

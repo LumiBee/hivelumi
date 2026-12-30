@@ -82,6 +82,7 @@
                         :src="getAuthorAvatarUrl(portfolio.avatarUrl)"
                         alt="作者头像"
                         class="author-avatar"
+                        @error="handleAvatarError"
                       />
                       <div class="author-avatar-fallback" v-else>
                         {{ (portfolio.userName || '佚名').charAt(0).toUpperCase() }}
@@ -112,7 +113,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { portfolioAPI } from '@/api'
-import { getAuthorAvatarUrl } from '@/utils/avatar-helper';
+import { getAuthorAvatarUrl, handleAvatarError } from '@/utils/avatar-helper';
 import logo from '@/assets/img/default.webp';
 
 

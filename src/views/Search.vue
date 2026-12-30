@@ -211,11 +211,6 @@ const sortOptions = {
   views: { label: '浏览量', value: 'views' }
 }
 
-// 获取搜索关键词
-const getSearchQuery = () => {
-  return route.query.query || ''
-}
-
 // 处理搜索输入
 const handleSearchInput = () => {
   // 实时搜索可以在这里实现
@@ -334,13 +329,6 @@ const handleClickOutside = (event) => {
 
 // 组件挂载
 onMounted(() => {
-  const query = getSearchQuery()
-  if (query) {
-    searchQuery.value = query
-    performSearch()
-  }
-  
-  // 添加点击外部关闭下拉框的监听器
   document.addEventListener('click', handleClickOutside)
 })
 

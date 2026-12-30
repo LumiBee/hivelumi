@@ -31,6 +31,7 @@
                     :src="getAuthorAvatarUrl(portfolio.avatarUrl)" 
                     alt="作者头像" 
                     class="author-avatar"
+                    @error="onAvatarError"
                   />
                 </router-link>
                 <span>{{ portfolio.userName || '未知作者' }}</span>
