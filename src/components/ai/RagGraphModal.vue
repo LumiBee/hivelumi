@@ -179,12 +179,16 @@ const truncate = (s) => {
 }
 
 const loadAll = async () => {
-  const [graphRes, metricsRes] = await Promise.all([
+  const [graphRes, metricsRes] = await Promise.allSettled([
     aiAPI.getRagGraph(80),
     aiAPI.getRagMetrics()
   ])
-  ragGraph.value = graphRes
-  ragMetrics.value = metricsRes
+  if (graphRes.status === 'fulfilled') {
+    ragGraph.value = graphRes.value
+  } else {
+    throw graphRes.reason
+  }
+  ragMetrics.value = metricsRes.status === 'fulfilled' ? metricsRes.value : null
 }
 
 const openBadCasesTab = async () => {
@@ -216,7 +220,7 @@ const open = async () => {
   try {
     await loadAll()
   } catch {
-    emit('notify', { message: '加载图谱与观测数据失败', type: 'danger' })
+    emit('notify', { message: '加载知识图谱失败', type: 'danger' })
   }
 }
 

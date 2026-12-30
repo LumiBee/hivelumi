@@ -70,18 +70,29 @@ const onFilePick = (event) => {
 </script>
 
 <style scoped>
-.kb-drawer { width: 290px; flex-shrink: 0; border-left: 1px solid #e2e8f0; background: #fff; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.kb-head { display: flex; justify-content: space-between; align-items: center; }
-.close-btn { background: none; border: none; font-size: 1.1rem; cursor: pointer; }
+.kb-drawer {
+  width: 290px;
+  flex-shrink: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.52);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kb-head { display: flex; justify-content: space-between; align-items: center; color: #1d1d1f; }
+.close-btn { background: none; border: none; font-size: 1.1rem; color: #64748b; cursor: pointer; }
 .kb-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.kb-btn { padding: 5px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-size: 0.74rem; cursor: pointer; }
-.kb-btn.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+.kb-btn { padding: 5px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.88); background: rgba(255, 255, 255, 0.72); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04); font-size: 0.74rem; color: #1e293b; cursor: pointer; }
+.kb-btn.primary { background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #fff; border-color: transparent; }
 .kb-toggle { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #334155; }
 .kb-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-.kb-row { display: flex; align-items: center; border-radius: 8px; border: 1px solid transparent; padding: 4px 6px; background: #f8fafc; text-align: left; }
-.kb-row.active { border-color: #2563eb; background: #eff6ff; }
-.kb-doc-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: none; border: none; text-align: left; padding: 0; cursor: pointer; font-size: 0.76rem; }
-.doc-type { padding: 1px 5px; border-radius: 4px; background: #dbeafe; color: #1d4ed8; font-size: 0.66rem; }
+.kb-row { display: flex; align-items: center; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.75); padding: 5px 8px; background: rgba(255, 255, 255, 0.62); text-align: left; }
+.kb-row.active { border-color: rgba(37, 99, 235, 0.5); background: rgba(239, 246, 255, 0.88); }
+.kb-doc-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: none; border: none; text-align: left; padding: 0; cursor: pointer; font-size: 0.76rem; color: #1e293b; }
+.doc-type { padding: 1px 5px; border-radius: 5px; background: rgba(219, 234, 254, 0.9); color: #1d4ed8; font-size: 0.66rem; }
 .doc-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .del-btn { background: none; border: none; color: #94a3b8; cursor: pointer; }
 </style>

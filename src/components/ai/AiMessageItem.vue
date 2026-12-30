@@ -55,13 +55,30 @@ const handleBodyClick = (event) => {
 .msg-item.user { align-self: flex-end; align-items: flex-end; }
 .msg-item.assistant { align-self: flex-start; align-items: flex-start; }
 .msg-role { font-size: 0.72rem; color: #64748b; }
-.msg-bubble { padding: 10px 14px; border-radius: 14px; background: #fff; border: 1px solid #e2e8f0; font-size: 0.88rem; line-height: 1.55; max-width: 100%; overflow-x: auto; }
-.msg-item.user .msg-bubble { background: #2563eb; color: #fff; border-color: #2563eb; }
+.msg-bubble {
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.msg-item.user .msg-bubble {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.35);
+}
 .msg-plain { white-space: pre-wrap; word-break: break-word; }
 .msg-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.meta-chip { padding: 2px 7px; border-radius: 999px; background: #f1f5f9; font-size: 0.7rem; color: #475569; }
-.meta-chip.hit { background: #dcfce7; color: #166534; }
+.meta-chip { padding: 2px 8px; border-radius: 999px; background: rgba(241, 245, 249, 0.85); font-size: 0.7rem; color: #475569; }
+.meta-chip.hit { background: rgba(220, 252, 231, 0.9); color: #166534; }
 .msg-feedback { display: flex; gap: 6px; margin-top: 8px; }
-.fb-btn { padding: 2px 9px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; font-size: 0.72rem; cursor: pointer; }
+.fb-btn { padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.45); background: rgba(255, 255, 255, 0.76); font-size: 0.72rem; cursor: pointer; }
 .fb-btn.active { background: #eff6ff; border-color: #2563eb; color: #1d4ed8; }
 </style>

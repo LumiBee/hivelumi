@@ -6,8 +6,9 @@
     <!-- 导航栏占位 (防止内容被遮挡) -->
     <div class="nav-spacer"></div>
 
+    <template v-if="article">
     <!-- 1. Argon 风格 Banner -->
-    <header class="argon-banner" v-if="article">
+    <header class="argon-banner">
       <!-- 背景图 (模糊处理) -->
       <div class="banner-bg" :style="{ backgroundImage: `url(${getBackgroundUrl(article.backgroundUrl) || article.coverImageUrl || defaultCover}), url(${defaultCover})` }"></div>
       <div class="banner-overlay"></div>
@@ -48,7 +49,7 @@
     </header>
 
     <!-- 核心内容区域 -->
-    <main class="argon-container" v-if="article">
+    <main class="argon-container">
       <div class="article-layout">
         <!-- 左侧：文章主体 -->
         <div class="layout-main">
@@ -149,10 +150,15 @@
         </aside>
       </div>
     </main>
+    </template>
 
     <!-- Loading State -->
     <div v-else-if="loading" class="loading-state">
       <div class="spinner-border text-gold" role="status"></div>
+    </div>
+
+    <div v-else class="loading-state">
+      <p>文章未找到或已删除</p>
     </div>
 
     <!-- 5. 灵动岛风格底部 Dock (悬浮操作栏) -->

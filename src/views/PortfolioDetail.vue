@@ -89,7 +89,7 @@
           <p class="error-state-text">{{ error }}</p>
           <div class="error-actions">
             <button @click="loadPortfolioDetails" class="btn btn-primary me-2" v-if="portfolioId && portfolioId !== 'undefined'">重试</button>
-            <router-link to="/portfolios" class="btn btn-outline-secondary">返回作品集列表</router-link>
+            <router-link to="/portfolio" class="btn btn-outline-secondary">返回作品集列表</router-link>
           </div>
         </div>
         
@@ -178,6 +178,8 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { portfolioAPI } from '@/api'
 import { DEFAULT_AVATAR, getAuthorAvatarUrl } from '@/utils/avatar-helper';
+
+const logo = '/img/logo.png'
 
 const route = useRoute()
 const portfolioId = ref(route.params.id || null)

@@ -42,19 +42,43 @@ defineEmits(['update:ragMode', 'open-kb', 'open-graph', 'open-eval', 'clear'])
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 16px;
-  border-bottom: 1px solid #e2e8f0;
-  background: rgba(255, 255, 255, 0.92);
+  padding: 12px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.topbar-title { font-size: 0.96rem; white-space: nowrap; }
-.mode-select { height: 30px; padding: 0 8px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.78rem; max-width: 210px; }
+.topbar-title { font-size: 0.96rem; color: #1d1d1f; white-space: nowrap; }
+.mode-select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  font-size: 0.78rem;
+  color: #1e293b;
+  max-width: 210px;
+}
 .topbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .pill-btn {
-  height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid #cbd5e1;
-  background: #fff; color: #1e293b; font-size: 0.76rem; text-decoration: none;
-  display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  color: #1e293b;
+  font-size: 0.76rem;
+  font-weight: 500;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s ease, box-shadow 0.18s ease;
 }
-.pill-btn:hover { background: #f1f5f9; }
-.pill-btn.accent { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.pill-btn:hover { background: rgba(255, 255, 255, 0.94); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }
+.pill-btn.accent { background: rgba(239, 246, 255, 0.82); border-color: rgba(147, 197, 253, 0.7); color: #1d4ed8; }
 </style>

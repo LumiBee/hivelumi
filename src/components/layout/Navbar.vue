@@ -93,7 +93,7 @@
           <!-- 已登录状态 -->
           <template v-else>
             <!-- 物联网诊断实验室 -->
-            <router-link to="/iot-lab" class="btn btn-outline-primary">
+            <router-link to="/iot-lab" class="btn iot-lab-btn" title="物联网实验室">
               <i class="fas fa-microchip"></i>
               <span>物联网实验室</span>
             </router-link>
@@ -171,6 +171,7 @@
       <router-link to="/tags" class="mobile-nav-link" @click="closeMobileMenu">标签</router-link>
       <router-link to="/portfolio" class="mobile-nav-link" @click="closeMobileMenu">作品集</router-link>
       <router-link to="/favorites" class="mobile-nav-link" @click="closeMobileMenu">收藏夹</router-link>
+      <router-link to="/iot-lab" class="mobile-nav-link" @click="closeMobileMenu">物联网实验室</router-link>
       <router-link :to="`/profile/${authStore.userName}`" class="mobile-nav-link" @click="closeMobileMenu">个人中心</router-link>
     </div>
 
@@ -590,6 +591,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
   padding: 0 1.5rem;
   height: 70px;
   max-width: 1400px;
@@ -600,9 +602,9 @@ onUnmounted(() => {
 .navbar-left {
   display: flex;
   align-items: center;
-  flex: 1;
-  margin-right: auto;
-  padding-right: 20px;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-right: 0;
 }
 
 /* Logo样式 - 固定大小，不随页面缩放 */
@@ -610,10 +612,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   text-decoration: none;
-  margin-right: 2rem;
-  margin-left: -0.5rem;
+  margin-right: 1.25rem;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  background-color: white;
   flex-shrink: 0; /* 防止logo被压缩 */
 }
 
@@ -633,17 +633,23 @@ onUnmounted(() => {
 .desktop-menu {
   display: flex;
   align-items: center;
+  gap: 0.2rem;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   margin: 0;
   padding: 0;
-  margin-left: -10px;
 }
 
 .desktop-menu .nav-link {
-  display: block;
-  padding: 0.75rem 1.25rem;
-  margin: 0 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.25;
+  padding: 0.55rem 0.9rem;
+  margin: 0;
   font-weight: 500;
-  font-size: 1.05rem;
+  font-size: 0.98rem;
   color: #495057;
   text-decoration: none;
   border-radius: 12px;
@@ -688,15 +694,19 @@ onUnmounted(() => {
 .navbar-right {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
+  flex-shrink: 0;
 }
 
 /* Navbar Button Container */
 .user-actions .btn {
-  padding: 0.5rem 1.25rem;
+  padding: 0.48rem 0.95rem;
   border-radius: var(--radius-pill, 999px);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
+  gap: 0.4rem;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s ease, background 0.25s ease;
   border: 1px solid rgba(255, 255, 255, 0.45);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
@@ -704,7 +714,6 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  margin-left: 0.5rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -757,9 +766,9 @@ onUnmounted(() => {
 /* 搜索容器 - 响应式宽度 */
 .search-container {
   position: relative;
-  width: 280px;
-  min-width: 160px; /* 最小宽度 */
-  flex-shrink: 1; /* 允许搜索框缩小 */
+  width: clamp(150px, 15vw, 220px);
+  min-width: 140px;
+  flex-shrink: 1;
 }
 
 /* 搜索按钮 - 移动端显示 */
@@ -1000,7 +1009,24 @@ onUnmounted(() => {
 .user-actions {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.user-actions .iot-lab-btn {
+  color: #0b5ed7;
+  background: rgba(13, 110, 253, 0.06);
+  border: 1px solid rgba(13, 110, 253, 0.24);
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.user-actions .iot-lab-btn:hover {
+  color: #fff;
+  background: #0d6efd;
+  border-color: #0d6efd;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(13, 110, 253, 0.28);
 }
 
 /* AI对话按钮样式 */
@@ -1146,7 +1172,7 @@ onUnmounted(() => {
 
 .publish-btn {
   font-weight: 600;
-  padding: 0.7rem 1.4rem;
+  padding: 0.48rem 1rem;
 }
 
 /* 用户头像下拉 */
@@ -1449,6 +1475,26 @@ onUnmounted(() => {
 }
 
 /* 响应式设计 */
+@media (max-width: 1180px) {
+  .desktop-search {
+    display: none;
+  }
+
+  .search-button-mobile {
+    display: flex;
+  }
+
+  .desktop-menu .nav-link {
+    padding: 0.5rem 0.7rem;
+    font-size: 0.92rem;
+  }
+
+  .user-actions .btn {
+    padding: 0.45rem 0.8rem;
+    font-size: 0.86rem;
+  }
+}
+
 @media (max-width: 991px) {
   .desktop-menu {
     display: none;

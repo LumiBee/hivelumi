@@ -31,6 +31,7 @@ const route = useRoute()
 const isSpecialLayout = computed(() => {
   return route.path.startsWith('/article/') || 
          route.path === '/publish' || 
+         route.path === '/ai-chat' || 
          route.path === '/login' || 
          route.path === '/signup';
 });

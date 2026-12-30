@@ -247,7 +247,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { Modal } from 'bootstrap'
 import { favoriteAPI } from '@/api/favorite'
 import { useRouter } from 'vue-router'
@@ -313,6 +313,13 @@ const displayedFavorites = computed(() => {
 })
 
 // 监听弹窗状态
+const handleCreateModalHidden = () => {
+  showCreateFolderModal.value = false
+  isEditing.value = false
+  editingFolderId.value = null
+  newFolderName.value = ''
+}
+
 watch(showCreateFolderModal, (newVal) => {
   if (!newVal) {
     isEditing.value = false
@@ -327,13 +334,17 @@ watch(showCreateFolderModal, (newVal) => {
         const modal = Modal.getOrCreateInstance(modalEl)
         modal.show()
       }
-    }, 100)
+    }, 50)
   }
 })
 
 // 生命周期钩子
 onMounted(async () => {
   loading.value = true
+  const modalEl = document.getElementById('createFolderModal')
+  if (modalEl) {
+    modalEl.addEventListener('hidden.bs.modal', handleCreateModalHidden)
+  }
   try {
     
     // 检查认证状态
@@ -361,6 +372,13 @@ onMounted(async () => {
   } finally {
     loading.value = false
     initBookAnimation()
+  }
+})
+
+onUnmounted(() => {
+  const modalEl = document.getElementById('createFolderModal')
+  if (modalEl) {
+    modalEl.removeEventListener('hidden.bs.modal', handleCreateModalHidden)
   }
 })
 

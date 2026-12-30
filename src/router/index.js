@@ -182,7 +182,9 @@ router.beforeEach(async (to, from, next) => {
   }
 
   // 设置页面标题
-  document.title = to.meta.title ? `${to.meta.title} - Lumi Hive` : 'Lumi Hive'
+  document.title = !to.meta.title || to.meta.title === 'Lumi Hive'
+    ? 'Lumi Hive'
+    : `${to.meta.title} - Lumi Hive`
 
   // 检查用户是否已认证
   const isAuthenticated = authStore.isAuthenticated
